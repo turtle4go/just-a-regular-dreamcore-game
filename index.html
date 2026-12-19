@@ -1,1 +1,23 @@
-
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>just a regular dreamcore game</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:Georgia,serif}
+canvas{display:block}
+#hint{position:fixed;left:0;right:0;bottom:9%;text-align:center;color:#ece6b4;opacity:.65;font-size:14px;letter-spacing:.08em;pointer-events:none;text-shadow:0 0 8px #000}
+#bar{position:fixed;left:22px;bottom:22px;width:110px;height:2px;background:rgba(255,255,255,.12);pointer-events:none}
+#st{height:100%;width:100%;background:rgba(236,230,180,.75)}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="hint">click to look around. WASD walk, Shift sprint, F flashlight</div>
+<div id="bar"><div id="st"></div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
