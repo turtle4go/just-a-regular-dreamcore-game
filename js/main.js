@@ -28,7 +28,6 @@ for (let i = 0; i < 22; i++) carve(1 + Math.floor(rnd() * (GW - 8)), 1 + Math.fl
 const PR = {x0: 18, y0: 5, w: 9, h: 9};
 carve(PR.x0, PR.y0, PR.w, PR.h);
 for (const [px, py] of [[2, 2], [6, 2], [2, 6], [6, 6], [4, 4]]) g[PR.y0 + py][PR.x0 + px] = 1;
-for (const dx of [5, 13, 21, 29, 37]) g[GH - 1][dx] = 0; // doorways to the south annexes
 const ZR = [[0, 16], [16, 32], [32, GW]];
 const exposed = (x, y) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => { const X = x + a, Y = y + b; return X >= 0 && Y >= 0 && X < GW && Y < GH && !g[Y][X]; });
 
@@ -44,7 +43,7 @@ scene.background = new THREE.Color(0x9a9868);
 scene.fog = new THREE.FogExp2(0x9a9868, .045);
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, .05, 200);
 camera.rotation.order = 'YXZ'; scene.add(camera);
-scene.add(new THREE.HemisphereLight(0xfff2c0, 0x6a6a40, .85));
+const hemi = new THREE.HemisphereLight(0xfff2c0, 0x6a6a40, .85); scene.add(hemi);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
@@ -97,15 +96,28 @@ Z.forEach((z, i) => {
 });
 const void_ = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshStandardMaterial({color: 0x2a2918, roughness: 1}));
 void_.rotation.x = -Math.PI / 2; void_.position.y = -.03; scene.add(void_);
-const water = new THREE.Mesh(new THREE.PlaneGeometry(PR.w * C, PR.h * C), new THREE.MeshStandardMaterial({color: 0x8fb0a0, roughness: .05, metalness: .4, transparent: true, opacity: .7}));
+const nm = (() => {
+  const N = 128, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), d = x.createImageData(N, N);
+  const h = (i, j) => { const u = i / N * 6.283, v = j / N * 6.283; return Math.sin(u * 3 + Math.sin(v * 2)) * .5 + Math.sin(v * 4 + u) * .3 + Math.sin((u + v) * 5) * .2; };
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const dx = (h(i + 1, j) - h(i - 1, j)) * 4, dy = (h(i, j + 1) - h(i, j - 1)) * 4, l = Math.hypot(dx, dy, 1), o = (j * N + i) * 4;
+    d.data[o] = (-dx / l * .5 + .5) * 255; d.data[o + 1] = (-dy / l * .5 + .5) * 255; d.data[o + 2] = (1 / l * .5 + .5) * 255; d.data[o + 3] = 255;
+  }
+  x.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(PR.w * C / 4, PR.h * C / 4); return t;
+})();
+const water = new THREE.Mesh(new THREE.PlaneGeometry(PR.w * C, PR.h * C), new THREE.MeshPhysicalMaterial({color: 0x4f6f62, roughness: .04, metalness: .1, transparent: true, opacity: .8, normalMap: nm, normalScale: new THREE.Vector2(.45, .45), clearcoat: 1, clearcoatRoughness: .03}));
 water.rotation.x = -Math.PI / 2; water.position.set((PR.x0 + PR.w / 2) * C, .04, (PR.y0 + PR.h / 2) * C); scene.add(water);
 
 /* ---------- ceiling lights ---------- */
+const dk = [], dkc = new THREE.Color(0x050503), fogc = new THREE.Color();
+while (dk.length < 14) { const x = 1 + Math.floor(rnd() * (GW - 2)), y = 1 + Math.floor(rnd() * (GH - 2)); if (!g[y][x] && Math.hypot(x - 1, y - 1) > 7) dk.push([(x + .5) * C, (y + .5) * C]); }
+const dkAt = (x, z) => dk.some(p => Math.hypot(p[0] - x, p[1] - z) < 9);
 const fx = [];
-for (let y = 1; y < GH; y += 4) for (let x = 1; x < GW; x += 4) if (!g[y][x]) fx.push(new THREE.Vector3(x * C + C / 2, H - .05, y * C + C / 2));
+for (let y = 1; y < GH; y += 4) for (let x = 1; x < GW; x += 4) if (!g[y][x] && !dkAt(x * C + C / 2, y * C + C / 2)) { const p = new THREE.Vector3(x * C + C / 2, H - .05, y * C + C / 2); p.f = rnd() < .22; fx.push(p); }
 const base = fx.slice();
-const pan = new THREE.InstancedMesh(new THREE.BoxGeometry(1.4, .06, .5), new THREE.MeshStandardMaterial({color: 0x000000, emissive: 0xfff0b0, emissiveIntensity: 2.2}), fx.length);
-fx.forEach((p, k) => { m4.setPosition(p); pan.setMatrixAt(k, m4); }); scene.add(pan);
+const mkPan = list => { const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1.4, .06, .5), new THREE.MeshStandardMaterial({color: 0x000000, emissive: 0xfff0b0, emissiveIntensity: 2.2}), list.length); list.forEach((p, k) => { m4.setPosition(p); im.setMatrixAt(k, m4); }); scene.add(im); return im; };
+const panF = mkPan(fx.filter(p => p.f)); mkPan(fx.filter(p => !p.f));
+
 const pl = [0, 1, 2].map(() => { const l = new THREE.PointLight(0xfff0b8, 20, 16); scene.add(l); return l; });
 
 const sl = new THREE.SpotLight(0xfff4d0, 60, 30, .5, .5, 1.5);
@@ -130,7 +142,8 @@ function fit(o, h, mx) {
 const shade = w => w.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
 const boxes = [];
 let cur = 4;
-for (const p of ['backrooms_door_wall', 'office_template', 'poolroom_room', 'pool_rooms_stairs', 'backrooms_wallpapers']) load(p).then(o => {
+const ANNEX = []; // sealed off for now; add model prefixes here to bring the template rooms back
+for (const p of ANNEX) load(p).then(o => {
   if (!o) return;
   const w = fit(o, 3.2), s = w.userData.size;
   w.position.set(cur + s.x / 2, 0, GH * C + 8 + s.z / 2); cur += s.x + 8; scene.add(w); w.updateMatrixWorld(true);
@@ -146,12 +159,24 @@ load('light').then(o => {
   if (!o) return; const w = fit(o, 0, 1.2), hh = w.userData.size.y; shade(w);
   base.forEach((p, i) => { if (i % 2) return; const c = w.clone(); c.position.set(p.x, H - hh, p.z); scene.add(c); });
 });
-load('trashcan').then(o => {
-  if (!o) return; const w = fit(o, .75); shade(w);
-  for (let k = 0; k < 18; k++) {
-    let x, y; do { x = 1 + Math.floor(rnd() * (GW - 2)); y = 1 + Math.floor(rnd() * (GH - 2)); } while (g[y][x]);
-    const c = w.clone(); c.position.set((x + .5) * C + (rnd() - .5) * 1.6, 0, (y + .5) * C + (rnd() - .5) * 1.6); c.rotation.y = rnd() * 6.28; scene.add(c);
+const pick = (a, b) => { let x, y; do { x = a + Math.floor(rnd() * (b - a)); y = 1 + Math.floor(rnd() * (GH - 2)); } while (g[y][x] || (x >= PR.x0 && x < PR.x0 + PR.w && y >= PR.y0 && y < PR.y0 + PR.h)); return [(x + .5) * C, (y + .5) * C]; };
+const scatter = (p, h, n, a, b) => load(p).then(o => {
+  if (!o) return; const w = fit(o, h); shade(w);
+  for (let k = 0; k < n; k++) {
+    const [cx, cz] = pick(a, b), c = w.clone();
+    c.position.set(cx + (rnd() - .5) * 1.6, 0, cz + (rnd() - .5) * 1.6); c.rotation.y = rnd() * 6.28; scene.add(c); c.updateMatrixWorld(true); boxes.push(new THREE.Box3().setFromObject(c));
   }
+});
+scatter('trashcan', .75, 6, 1, GW - 1); scatter('chair', .95, 10, 32, GW - 1); scatter('oldtv', .55, 6, 1, GW - 1);
+const grass = [];
+for (let k = 0; k < 12; k++) {
+  const [x, z] = pick(1, GW - 1); grass.push([x, z]);
+  const d = new THREE.Mesh(new THREE.CircleGeometry(1.5, 20), new THREE.MeshStandardMaterial({color: 0x3d4a22, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1}));
+  d.rotation.x = -Math.PI / 2; d.position.set(x, .012, z); d.receiveShadow = true; scene.add(d);
+}
+load('newgrass').then(o => {
+  if (!o) return; const w = fit(o, .4); shade(w);
+  grass.forEach(([x, z]) => { for (let j = 0; j < 6; j++) { const c = w.clone(); c.position.set(x + (rnd() - .5) * 2.4, 0, z + (rnd() - .5) * 2.4); c.rotation.y = rnd() * 6.28; scene.add(c); } });
 });
 
 /* ---------- decals ---------- */
@@ -179,10 +204,11 @@ const sound = (n, loop, vol) => AL.load(A + 'audio/' + n + '.mp3', b => {
 }, undefined, () => {});
 sound('light_ambience', 1, .5); sound('wind_ambience', 1, .25); sound('rain_ambience', 1, .18);
 ['walking_ground', 'walking_onwater', 'sprinting', 'breathing'].forEach(n => sound(n, 1, 0));
-sound('flashlight', 0, .6); sound('distant_doorbang', 0, .35);
+sound('flashlight', 0, .6); sound('distant_doorbang', 0, .25); sound('randomkidslaughing', 0, .3); sound('randomcreak', 0, .35); sound('walking_grass', 1, 0);
 const unlock = () => { lis.context.resume(); if (started) return; started = 1; Object.values(snd).forEach(o => o.loop && o.s.play()); };
 const once = n => { const o = snd[n]; if (o) { if (o.s.isPlaying) o.s.stop(); o.s.play(); } };
-const bang = () => { if (started) once('distant_doorbang'); setTimeout(bang, 25000 + rnd() * 45000); }; setTimeout(bang, 20000);
+const EV = ['distant_doorbang', 'randomkidslaughing', 'randomcreak'];
+const bang = () => { if (started) once(EV[Math.floor(Math.random() * 3)]); setTimeout(bang, 45000 + Math.random() * 75000); }; setTimeout(bang, 40000);
 
 /* ---------- player ---------- */
 const keys = {}, hint = document.getElementById('hint'), bar = document.getElementById('st'), cv = renderer.domElement;
@@ -190,7 +216,12 @@ addEventListener('keydown', e => { keys[e.code] = 1; if (e.code == 'KeyF' && !e.
 addEventListener('keyup', e => keys[e.code] = 0);
 let locked = 0, yaw = -Math.PI / 2, pit = 0, ty = yaw, tp = 0;
 cv.addEventListener('click', () => { cv.requestPointerLock && cv.requestPointerLock(); unlock(); });
-document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === cv; hint.style.display = locked ? 'none' : ''; });
+const pauseEl = document.getElementById('pause'); let played = 0;
+document.addEventListener('pointerlockchange', () => {
+  locked = document.pointerLockElement === cv; if (locked) played = 1; else for (const k in keys) keys[k] = 0;
+  hint.style.display = played ? 'none' : ''; pauseEl.classList.toggle('on', !!played && !locked);
+});
+pauseEl.addEventListener('click', () => { cv.requestPointerLock(); unlock(); });
 addEventListener('mousemove', e => { if (!locked) return; ty -= e.movementX * .0011; tp = Math.max(-1.3, Math.min(1.3, tp - e.movementY * .0011)); });
 const R = .3;
 const hit = (x, z) => {
@@ -221,12 +252,17 @@ const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
   bar.style.width = stam * 100 + '%';
 
   const water_ = px > PR.x0 * C && px < (PR.x0 + PR.w) * C && pz > PR.y0 * C && pz < (PR.y0 + PR.h) * C;
-  const want = {walking_ground: !water_ && !spr ? .8 * ma : 0, sprinting: !water_ && spr ? .9 : 0, walking_onwater: water_ ? (spr ? 1 : .8) * ma : 0, breathing: spr ? .8 : stam < .35 ? .45 : 0, rain_ambience: water_ ? .35 : .18};
+  const gr = !water_ && grass.some(p => Math.hypot(px - p[0], pz - p[1]) < 1.8);
+  const want = {light_ambience: px < ZR[0][1] * C ? 1.6 : .3, walking_grass: gr && !spr ? .8 * ma : 0, walking_ground: !water_ && !spr && !gr ? .8 * ma : 0, sprinting: !water_ && spr ? .9 : 0, walking_onwater: water_ ? (spr ? 1 : .8) * ma : 0, breathing: spr ? .8 : stam < .35 ? .45 : 0, rain_ambience: water_ ? .35 : .18};
   for (const n in want) if (snd[n]) snd[n].s.setVolume(lerp(snd[n].s.getVolume(), want[n], 1 - Math.exp(-dt * 5)));
 
+  const d = Math.max(0, ...dk.map(p => 1 - Math.hypot(p[0] - px, p[1] - pz) / 7));
+  hemi.intensity = lerp(.85, .02, d); fogc.set(0x9a9868).lerp(dkc, d); scene.fog.color.copy(fogc); scene.background.copy(fogc);
+  const fv = Math.random() < .07 ? Math.random() * .15 : 1; panF.material.emissiveIntensity = 2.2 * fv;
+  nm.offset.set(T * .012, T * .008);
   sl.intensity = fl ? 60 * (Math.random() < .004 ? .2 : 1) : 0;
   const near = fx.slice().sort((a, b) => a.distanceToSquared(camera.position) - b.distanceToSquared(camera.position));
-  pl.forEach((p, i) => { if (near[i]) p.position.copy(near[i]).y -= .3; });
+  pl.forEach((p, i) => { if (!near[i]) return; p.position.copy(near[i]).y -= .3; p.intensity = 20 * (near[i].f ? fv : 1) * (1 - d * .95); });
   GR.uniforms.t.value = T % 10;
   composer.render();
 })();
