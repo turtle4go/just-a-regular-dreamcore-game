@@ -28,6 +28,7 @@ for (let i = 0; i < 22; i++) carve(1 + Math.floor(rnd() * (GW - 8)), 1 + Math.fl
 const PR = {x0: 18, y0: 5, w: 9, h: 9};
 carve(PR.x0, PR.y0, PR.w, PR.h);
 for (const [px, py] of [[2, 2], [6, 2], [2, 6], [6, 6], [4, 4]]) g[PR.y0 + py][PR.x0 + px] = 1;
+const DOORS = [7, 23, 39]; for (const d of DOORS) g[GH - 1][d] = 0; // the only doorways: one into each template area
 const ZR = [[0, 16], [16, 32], [32, GW]];
 const exposed = (x, y) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => { const X = x + a, Y = y + b; return X >= 0 && Y >= 0 && X < GW && Y < GH && !g[Y][X]; });
 
@@ -142,19 +143,29 @@ function fit(o, h, mx) {
 const shade = w => w.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
 const boxes = [];
 let cur = 4;
-const ANNEX = []; // sealed off for now; add model prefixes here to bring the template rooms back
-for (const p of ANNEX) load(p).then(o => {
-  if (!o) return;
-  const w = fit(o, 3.2), s = w.userData.size;
-  w.position.set(cur + s.x / 2, 0, GH * C + 8 + s.z / 2); cur += s.x + 8; scene.add(w); w.updateMatrixWorld(true);
-  w.traverse(m => {
-    if (!m.isMesh) return;
-    m.castShadow = m.receiveShadow = true; [].concat(m.material).forEach(q => q.side = THREE.DoubleSide);
-    const b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3());
-    if (sz.y > 1.5 && Math.min(sz.x, sz.z) < 2.5 && Math.max(sz.x, sz.z) < 40) boxes.push(b);
-  });
-  for (let x = 2; x < s.x; x += 8) for (let z = 2; z < s.z; z += 8) fx.push(new THREE.Vector3(w.position.x - s.x / 2 + x, 2.7, w.position.z - s.z / 2 + z));
+const annexes = [], rc = new THREE.Raycaster();
+const gy = (A, x, z) => { rc.set(new THREE.Vector3(x, 2.6, z), new THREE.Vector3(0, -1, 0)); const h = rc.intersectObjects(A.meshes, false)[0]; return h ? h.point.y : null; };
+const spot = A => { for (let t = 0; t < 40; t++) { const x = A.x0 + 2 + rnd() * (A.x1 - A.x0 - 4), z = A.z0 + 2 + rnd() * (A.z1 - A.z0 - 4), y = gy(A, x, z); if (y !== null && Math.abs(y) < .3) return [x, z, y]; } };
+const prop = (id, h, n, A) => load(id).then(o => {
+  if (!o) return; const w = fit(o, h); shade(w);
+  for (let k = 0; k < n; k++) { const q = spot(A); if (!q) break; const c = w.clone(); c.position.set(q[0], q[2], q[1]); c.rotation.y = rnd() * 6.28; scene.add(c); pts.push([q[0], q[1]]); }
 });
+['backrooms_level_0_pits', 'backrooms_level_1', 'backrooms_level_3'].forEach((p, n) => load(p).then(o => {
+  if (!o) return;
+  const w = fit(o, 3.2), s = w.userData.size, dx = (DOORS[n] + .5) * C, z0 = GH * C, A = {x0: dx - s.x / 2, x1: dx + s.x / 2, z0, z1: z0 + s.z, meshes: [], seen: 0, p};
+  w.position.set(dx, 0, z0 + s.z / 2); scene.add(w); w.updateMatrixWorld(true);
+  w.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; [].concat(m.material).forEach(q => q.side = THREE.DoubleSide); A.meshes.push(m); } });
+  const f0 = gy(A, dx, z0 + 1.5); if (f0 !== null) { w.position.y -= f0; w.updateMatrixWorld(true); } // entrance floor = ground level
+  A.meshes.forEach(m => { const b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3()); if (sz.y > 1.5 && Math.min(sz.x, sz.z) < 2.5 && Math.max(sz.x, sz.z) < 40) boxes.push(b); });
+  const wall = (a, b, c, d) => boxes.push(new THREE.Box3(new THREE.Vector3(a, 0, b), new THREE.Vector3(c, 3, d)));
+  wall(A.x0 - .5, z0, A.x0, A.z1 + .5); wall(A.x1, z0, A.x1 + .5, A.z1 + .5); wall(A.x0, A.z1, A.x1, A.z1 + .5);
+  wall(A.x0, z0 - .5, DOORS[n] * C, z0); wall((DOORS[n] + 1) * C, z0 - .5, A.x1, z0);
+  annexes.push(A);
+  if (p.includes('level_1')) for (let k = 0; k < 16; k++) dk.push([A.x0 + rnd() * s.x, A.z0 + rnd() * s.z]);
+  for (let x = 2; x < s.x; x += 8) for (let z = 2; z < s.z; z += 8) { const v = new THREE.Vector3(A.x0 + x, 2.7, A.z0 + z); if (!dkAt(v.x, v.z)) fx.push(v); }
+  if (p.includes('level_0')) prop('teddy_bear', .5, 2, A);
+  if (p.includes('level_1')) prop('cardboard_boxes', .7, 10, A);
+}));
 load('light').then(o => {
   if (!o) return; const w = fit(o, 0, 1.2), hh = w.userData.size.y; shade(w);
   base.forEach((p, i) => { if (i % 2) return; const c = w.clone(); c.position.set(p.x, H - hh, p.z); scene.add(c); });
@@ -173,7 +184,7 @@ const scatter = (p, h, n, a, b, mx, room, at) => load(p).then(o => {
 });
 scatter('trashcan', .75, 6, 1, GW - 1); scatter('chair', .95, 10, 32, GW - 1); scatter('oldtv', .55, 6, 1, GW - 1);
 scatter('armchair', .95, 6, 1, GW - 1); scatter('office_desk', .8, 7, 32, GW - 1).then(() => scatter('rusty_filing_cabinet', 1.4, 5, 32, GW - 1, 0, 0, P.office_desk));
-scatter('shopping_cart', 1, 5, 1, GW - 1); scatter('destroyed_car_single', 1.5, 1, 1, GW - 1, 3.6, 1); scatter('floor_lamp', 1.6, 6, 1, GW - 1); scatter('simple_studio_light', 1.5, 3, 1, GW - 1);
+scatter('shopping_cart', 1, 5, 1, GW - 1); scatter('cardboard_boxes', .7, 4, 1, GW - 1); scatter('destroyed_car_single', 1.5, 1, 1, GW - 1, 3.6, 1); scatter('floor_lamp', 1.6, 6, 1, GW - 1); scatter('simple_studio_light', 1.5, 3, 1, GW - 1);
 scatter('simple_bunk_bed', 1.8, 3, 1, 32, 0, 1); scatter('stop-sign', 2.1, 3, 1, GW - 1);
 scatter('abandoned_childrens_carousel', 2.3, 1, 1, GW - 1, 2.6, 1); scatter('abandoned_childrens_slide', 1.6, 2, 1, GW - 1, 2.4, 1); scatter('giant_mushroom', 2.2, 4, 1, GW - 1, 2.4, 1);
 const grass = [];
@@ -250,11 +261,12 @@ const hit = (x, z) => {
 };
 let px = 1.5 * C, pz = 1.5 * C, vx = 0, vz = 0, bt = 0, stam = 1, tired = 0;
 /* ---------- health, hunger, damage, death ---------- */
-let hp = 100, hunger = 100, hungerT = 0, starveT = 0, growlT = 0, dmg = 0, hl = 0, dead = 0, deadAt = 0, humAt = 0, goldT = 0, bpOpen = 0;
+let hp = 100, hunger = 100, hungerT = 0, starveT = 0, growlT = 0, dmg = 0, hl = 0, dead = 0, deadAt = 0, humAt = 0, goldT = 0, bpOpen = 0, falling = 0, fallY = 0, fallV = 0, fc = 0;
 const hpEl = document.getElementById('health'), hgEl = document.getElementById('hunger');
 const mkDiv = css => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;pointer-events:none;' + css; document.body.appendChild(d); return d; };
 const fxR = mkDiv('z-index:5;opacity:0;background:radial-gradient(ellipse at center,rgba(90,0,0,.15) 25%,rgba(160,0,0,.9) 100%)');
 const fxG = mkDiv('z-index:5;opacity:0;background:radial-gradient(ellipse at center,rgba(80,255,120,.08) 30%,rgba(60,220,110,.55) 100%)');
+const fallEl = mkDiv('z-index:90;opacity:0;background:#000');
 const deadEl = mkDiv('z-index:100;opacity:0;background:#000;transition:opacity 2.5s;display:flex;align-items:center;justify-content:center;overflow:hidden');
 deadEl.innerHTML = '<div style="position:absolute;inset:-4px;background:repeating-linear-gradient(0deg,rgba(255,255,255,.07) 0 1px,transparent 1px 3px);animation:vhs .25s steps(2) infinite"></div><div id="dtxt" style="position:relative;color:#d9d2a0;font:44px \'Special Elite\',\'Courier New\',monospace;letter-spacing:.12em;text-align:center;opacity:0;transition:opacity 1.2s;text-shadow:2px 0 rgba(255,0,0,.5),-2px 0 rgba(0,200,255,.4)"></div>';
 const whiteEl = mkDiv('z-index:101;opacity:0;background:#fff;transition:opacity 6s ease-in');
@@ -295,7 +307,7 @@ const anchor = (p, x, z) => {
   if (p == 'shopping_cart' && rnd() < .5) put('ration', x + 1.1, z, 0);
   if (p == 'office_desk' && k - 1 == radioPick) put('radio', x, z, .8);
   if (p == 'rusty_filing_cabinet' && k - 1 == letterPick) put('letter', x + .5, z, 0);
-  if (p == 'giant_mushroom' && rnd() < .8 * (x >= 16 * C && x < 32 * C ? 1 / 3 : 1)) put('pain', x + 1.2, z, 0);
+  if (p == 'giant_mushroom' && rnd() < .6 * (x >= 16 * C && x < 32 * C ? 1 / 3 : 1)) put('pain', x + 1.2, z, 0);
   if (p.startsWith('abandoned') && rnd() < .25) put('pills', x + 1, z, 0);
   if ((p == 'simple_bunk_bed' || p == 'armchair') && x < 16 * C && rnd() < .25) put('water', x, z, p == 'armchair' ? .5 : .9);
 };
@@ -377,12 +389,16 @@ const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
   if (spr) { stam -= dt * .2; if (stam <= 0) { stam = 0; tired = 1; } } else { stam = Math.min(1, stam + dt * .1); if (tired && stam > .3) tired = 0; }
   const sp = spr ? 4.6 : 2.1, kv = 1 - Math.exp(-dt * 6);
   vx = lerp(vx, mv * (-Math.sin(yaw) * f + Math.cos(yaw) * r) / l * sp, kv); vz = lerp(vz, mv * (-Math.cos(yaw) * f - Math.sin(yaw) * r) / l * sp, kv);
+  if (!dead && !falling) for (const A of annexes) if (A.p.includes('level_0') && px > A.x0 && px < A.x1 && pz > A.z0 && pz < A.z1 && fc++ % 3 == 0) {
+    const y = gy(A, px, pz); if (y !== null && Math.abs(y) < .6) A.seen = 1; else if (A.seen && (y === null || y < -.6)) { falling = 1; for (const k in keys) keys[k] = 0; }
+  }
+  if (falling) { vx = vz = 0; fallV += 20 * dt; fallY += fallV * dt; fallEl.style.opacity = Math.min(1, fallY / 28); if (fallY > 32 && !dead) { hp = 0; die(); } }
   const nx = px + vx * dt; if (!hit(nx, pz)) px = nx;
   const nz = pz + vz * dt; if (!hit(px, nz)) pz = nz;
   const speed = Math.hypot(vx, vz), ma = Math.min(1, speed / 2.1);
   bt += dt * (spr ? 11 : 7) * ma;
   const bob = Math.sin(bt) * (spr ? .075 : .04) * ma + Math.sin(T * 1.3) * .008;
-  camera.position.set(px, 1.65 + bob, pz);
+  camera.position.set(px, 1.65 + bob - fallY, pz);
   const sk = Math.max(0, (50 - hp) / 50) * .016 + dmg * .03, jr = () => (Math.random() - .5) * sk;
   camera.rotation.set(pit + Math.sin(T * .8) * .003 + jr(), yaw + jr(), Math.cos(bt * .5) * .006 * ma + jr() * 1.5);
   camera.fov = lerp(camera.fov, spr ? 80 : 70, k9); camera.updateProjectionMatrix();
