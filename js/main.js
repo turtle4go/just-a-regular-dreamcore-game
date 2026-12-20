@@ -163,9 +163,12 @@ const P = {};
 const pick = (a, b, room) => { let x, y, t = 0; do { x = a + Math.floor(rnd() * (b - a)); y = 1 + Math.floor(rnd() * (GH - 2)); } while ((g[y][x] || (x >= PR.x0 && x < PR.x0 + PR.w && y >= PR.y0 && y < PR.y0 + PR.h) || (room && [-1, 0, 1].some(i => [-1, 0, 1].some(j => g[y + j][x + i])))) && ++t < 800); return [(x + .5) * C, (y + .5) * C]; };
 const scatter = (p, h, n, a, b, mx, room, at) => load(p).then(o => {
   if (!o) return; const w = fit(o, h, mx); shade(w);
+  let tr = 0;
   for (let k = 0; k < n; k++) {
-    const [cx, cz] = at && at.length ? [at[k % at.length][0] + .9, at[k % at.length][1]] : pick(a, b, room), c = w.clone();
-    c.position.set(cx + (rnd() - .5) * 1.6, 0, cz + (rnd() - .5) * 1.6); c.rotation.y = rnd() * 6.28; scene.add(c); c.updateMatrixWorld(true); boxes.push(new THREE.Box3().setFromObject(c)); (P[p] = P[p] || []).push([c.position.x, c.position.z]); anchor(p, c.position.x, c.position.z);
+    const [cx, cz] = at && at.length ? [at[k % at.length][0] + 1.5, at[k % at.length][1]] : pick(a, b, room), c = w.clone();
+    c.position.set(cx + (rnd() - .5) * 1.6, 0, cz + (rnd() - .5) * 1.6); c.rotation.y = rnd() * 6.28; c.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(c).expandByScalar(.3);
+    if ((boxes.some(b => b.intersectsBox(bb)) || pts.some(q => q[0] > bb.min.x && q[0] < bb.max.x && q[1] > bb.min.z && q[1] < bb.max.z)) && tr++ < 40) { k--; continue; }
+    scene.add(c); boxes.push(bb); (P[p] = P[p] || []).push([c.position.x, c.position.z]); anchor(p, c.position.x, c.position.z);
   }
 });
 scatter('trashcan', .75, 6, 1, GW - 1); scatter('chair', .95, 10, 32, GW - 1); scatter('oldtv', .55, 6, 1, GW - 1);
@@ -283,22 +286,25 @@ const IT = {
 };
 const Mc = {}, getM = id => Mc[id] || (Mc[id] = load(IT[id].m).then(o => o && fit(o, 0, 1.6)));
 const world = [], inv = [{id: 'flashlight', c: 1}, null, null, null, null, null, null];
-let sel = 0, cdUntil = 0, drag = 0, pr = 0;
-const put = (id, x, z, y, fall) => getM(id).then(w => { if (!w) return; const c = w.clone(); c.scale.setScalar(IT[id].s / 1.6); c.position.set(x, y || 0, z); c.rotation.y = rnd() * 6.28; scene.add(c); world.push({id, c, vy: fall ? 0 : undefined}); });
+let sel = 0, cdUntil = 0, drag = 0, pr = 0, fullUntil = 0;
+const pts = [];
+const put = (id, x, z, y, fall) => (pts.push([x, z]), getM(id)).then(w => { if (!w) return; const c = w.clone(); c.scale.setScalar(IT[id].s / 1.6); c.position.set(x, y || 0, z); c.rotation.y = rnd() * 6.28; scene.add(c); world.push({id, c, vy: fall ? 0 : undefined}); });
 const cnt = {}, radioPick = Math.floor(rnd() * 7), letterPick = Math.floor(rnd() * 5);
 const anchor = (p, x, z) => {
   const k = cnt[p] = (cnt[p] || 0) + 1;
-  if (p == 'shopping_cart' && rnd() < .5) put('ration', x, z, .85);
+  if (p == 'shopping_cart' && rnd() < .5) put('ration', x + 1.1, z, 0);
   if (p == 'office_desk' && k - 1 == radioPick) put('radio', x, z, .8);
   if (p == 'rusty_filing_cabinet' && k - 1 == letterPick) put('letter', x + .5, z, 0);
-  if (p == 'giant_mushroom' && rnd() < .5) put('pain', x + 1.2, z, 0);
+  if (p == 'giant_mushroom' && rnd() < .125 * (x >= 16 * C && x < 32 * C ? 1 / 3 : 1)) put('pain', x + 1.2, z, 0);
   if (p.startsWith('abandoned') && rnd() < .25) put('pills', x + 1, z, 0);
   if ((p == 'simple_bunk_bed' || p == 'armchair') && x < 16 * C && rnd() < .25) put('water', x, z, p == 'armchair' ? .5 : .9);
 };
-const WT = {pain: 1, water: 1, ration: 1 / 3, pills: 1 / 4, vhs: 1 / 2};
+const WT = {pain: .25, water: 1, ration: 1 / 3, pills: 1 / 4, vhs: 1 / 2};
+const wt = (i, x) => WT[i] * (i == 'pain' && x >= 16 * C && x < 32 * C ? 1 / 3 : 1);
 for (let k = 0; k < 16; k++) {
-  const [x, z] = pick(1, GW - 1), ok = Object.keys(WT).filter(i => i != 'water' || x < 16 * C); let r = rnd() * ok.reduce((a, i) => a + WT[i], 0);
-  for (const i of ok) if ((r -= WT[i]) <= 0) { put(i, x + rnd() - .5, z + rnd() - .5, 0); break; }
+  let x, z, t = 0; do { [x, z] = pick(1, GW - 1); } while (pts.some(q => Math.hypot(q[0] - x, q[1] - z) < 1.5) && ++t < 20);
+  const ok = Object.keys(WT).filter(i => i != 'water' || x < 16 * C); let r = rnd() * ok.reduce((a, i) => a + wt(i, x), 0);
+  for (const i of ok) if ((r -= wt(i, x)) <= 0) { put(i, x + rnd() - .5, z + rnd() - .5, 0); break; }
 }
 const css = document.createElement('style');
 css.textContent = `#bp{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;gap:5vw;color:#ece6b4;background:linear-gradient(90deg,rgba(0,0,0,.85),rgba(0,0,0,.6));transform:translateX(-101%);visibility:hidden;transition:transform .75s cubic-bezier(.16,.8,.2,1),visibility 0s .75s}
@@ -317,7 +323,7 @@ document.head.appendChild(css);
 const bp = document.createElement('div'); bp.id = 'bp';
 bp.innerHTML = '<div><h1>backpack</h1><div id="sl"></div><div id="inf"><h2></h2><hr><p></p></div><button id="ub">Use</button><button id="db">Drop</button></div><div id="vw"><div></div></div>';
 document.body.appendChild(bp);
-const paper = document.createElement('div'); paper.id = 'paper'; paper.innerHTML = '<b>-ough the Major Explorer Group</b> primarily focuses on exploration of the Backrooms, the group maintains a massive array of personnel with varying skills, including the maintenance of colonies/outposts, defense against entities (both during exploration and in colonies), researching the Backro-'; paper.onclick = () => paper.classList.remove('on'); document.body.appendChild(paper);
+const paper = document.createElement('div'); paper.id = 'paper'; paper.innerHTML = '-ough the Major Explorer Group primarily focuses on exploration of the Backrooms, the group maintains a massive array of personnel with varying skills, including the maintenance of colonies/outposts, defense against entities (both during exploration and in colonies), researching the Backro-'; paper.onclick = () => paper.classList.remove('on'); document.body.appendChild(paper);
 const pp = document.createElement('div'); pp.id = 'pp'; pp.innerHTML = '<u></u><span id="ppn"></span>'; document.body.appendChild(pp); const ppn = document.getElementById('ppn');
 const slEl = document.getElementById('sl'), inf = document.getElementById('inf'), useB = document.getElementById('ub'), dropB = document.getElementById('db');
 const r2 = new THREE.WebGLRenderer({alpha: true, antialias: true, preserveDrawingBuffer: true}); r2.setSize(300, 300); r2.setPixelRatio(1.5); document.getElementById('vw').prepend(r2.domElement);
@@ -325,34 +331,37 @@ const scene2 = new THREE.Scene(), cam2 = new THREE.PerspectiveCamera(35, 1, .1, 
 scene2.add(vr, new THREE.HemisphereLight(0xffffff, 0x665544, 1.6)); const dl = new THREE.DirectionalLight(0xffeedd, 2); dl.position.set(2, 3, 3); scene2.add(dl);
 r2.domElement.addEventListener('pointerdown', () => drag = 1); addEventListener('pointerup', () => drag = 0);
 r2.domElement.addEventListener('pointermove', e => { if (drag) { vr.rotation.y += e.movementX * .012; vr.rotation.x += e.movementY * .012; } });
-const Th = {}, place = (id) => getM(id).then(w => { vr.clear(); if (!w) return false; const c = w.clone(), ct = new THREE.Box3().setFromObject(c).getCenter(new THREE.Vector3()); c.position.sub(ct); vr.add(c); return true; });
-const thumb = id => Th[id] || (Th[id] = place(id).then(ok => { if (!ok) return ''; vr.rotation.set(.3, .6, 0); r2.render(scene2, cam2); return r2.domElement.toDataURL(); }));
-function show() {
+const Th = {}, place = id => getM(id).then(w => { vr.clear(); if (!w) return false; const c = w.clone(); c.position.sub(new THREE.Box3().setFromObject(c).getCenter(new THREE.Vector3())); vr.add(c); return true; });
+const thumb = id => Th[id] || (Th[id] = getM(id).then(w => {
+  if (!w) return ''; const old = [...vr.children], ro = vr.rotation.clone(); vr.clear(); const c = w.clone(); c.position.sub(new THREE.Box3().setFromObject(c).getCenter(new THREE.Vector3())); vr.add(c);
+  vr.rotation.set(.3, .6, 0); r2.render(scene2, cam2); const u = r2.domElement.toDataURL(); vr.clear(); vr.add(...old); vr.rotation.copy(ro); return u;
+}));
+function show(soft) {
   slEl.innerHTML = '';
   inv.forEach((it, i) => {
     const d = document.createElement('div'); d.className = 'slot' + (i == sel ? ' s' : ''); d.draggable = true;
-    if (it) { d.innerHTML = '<img><i>' + (it.c > 1 ? it.c + 'x' : '') + '</i>'; thumb(it.id).then(u => { d.firstChild.src = u; if (i == sel) place(it.id); }); }
+    if (it) { d.innerHTML = '<img><i>' + (it.c > 1 ? it.c + 'x' : '') + '</i>'; thumb(it.id).then(u => { d.firstChild.src = u; }); }
     d.onclick = () => { sel = i; show(); }; d.ondragstart = e => e.dataTransfer.setData('t', i); d.ondragover = e => e.preventDefault();
     d.ondrop = e => { const a = +e.dataTransfer.getData('t'); [inv[a], inv[i]] = [inv[i], inv[a]]; sel = i; show(); };
     slEl.appendChild(d);
   });
-  const it = inv[sel], I = it && IT[it.id]; inf.classList.remove('a'); void inf.offsetWidth; inf.classList.add('a');
+  const it = inv[sel], I = it && IT[it.id]; if (!soft) { inf.classList.remove('a'); void inf.offsetWidth; inf.classList.add('a'); }
   inf.querySelector('h2').textContent = I ? I.n : ''; inf.querySelector('p').textContent = I ? I.d : ''; useB.disabled = !I || !!I.nouse; dropB.disabled = !I || !!I.nodrop;
-  if (it) { vr.rotation.set(.3, 0, 0); place(it.id); } else vr.clear();
+  if (!it) vr.clear(); else if (!soft) { vr.rotation.set(.3, 0, 0); place(it.id); }
 }
 useB.onclick = () => {
   const it = inv[sel], I = it && IT[it.id], now = performance.now(); if (!I || I.nouse || dead || (!I.free && now < cdUntil)) return;
-  if (!I.free) cdUntil = now + 7000; I.use(); if (!I.keep && --it.c <= 0) inv[sel] = null; show();
+  if (!I.free) cdUntil = now + 7000; I.use(); if (!I.keep && --it.c <= 0) inv[sel] = null; show(1);
 };
 dropB.onclick = () => {
   const it = inv[sel]; if (!it || IT[it.id].nodrop) return; put(it.id, px - Math.sin(yaw) * .9, pz - Math.cos(yaw) * .9, 1.3, 1);
-  if (--it.c <= 0) inv[sel] = null; show();
+  if (--it.c <= 0) inv[sel] = null; show(1);
 };
 function openBp() { if (bpOpen || dead) return; bpOpen = 1; document.exitPointerLock && document.exitPointerLock(); for (const k in keys) keys[k] = 0; if (!inv[sel]) sel = Math.max(0, inv.findIndex(x => x)); show(); bp.classList.add('on'); }
 function closeBp() { bpOpen = 0; bp.classList.remove('on'); paper.classList.remove('on'); cv.requestPointerLock && cv.requestPointerLock(); }
 function toggleBp() { bpOpen ? closeBp() : openBp(); }
 function pickUp(w) {
-  let i = inv.findIndex(x => x && x.id == w.id); if (i < 0) i = inv.indexOf(null); if (i < 0) return;
+  let i = inv.findIndex(x => x && x.id == w.id); if (i < 0) i = inv.indexOf(null); if (i < 0) { fullUntil = performance.now() + 3000; return; }
   if (inv[i]) inv[i].c++; else inv[i] = {id: w.id, c: 1};
   scene.remove(w.c); world.splice(world.indexOf(w), 1); ply('picking_object_up', .5); sel = i; openBp(); show();
 }
@@ -374,7 +383,7 @@ const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
   bt += dt * (spr ? 11 : 7) * ma;
   const bob = Math.sin(bt) * (spr ? .075 : .04) * ma + Math.sin(T * 1.3) * .008;
   camera.position.set(px, 1.65 + bob, pz);
-  const sk = Math.max(0, (50 - hp) / 50) * .03 + dmg * .04, jr = () => (Math.random() - .5) * sk;
+  const sk = Math.max(0, (50 - hp) / 50) * .016 + dmg * .03, jr = () => (Math.random() - .5) * sk;
   camera.rotation.set(pit + Math.sin(T * .8) * .003 + jr(), yaw + jr(), Math.cos(bt * .5) * .006 * ma + jr() * 1.5);
   camera.fov = lerp(camera.fov, spr ? 80 : 70, k9); camera.updateProjectionMatrix();
   if (goldT > 0) { goldT -= dt; stam = 1; tired = 0; }
@@ -386,8 +395,8 @@ const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
     if (w.vy !== undefined) { w.vy -= 9.8 * dt; w.c.position.y += w.vy * dt; if (w.c.position.y <= 0) { w.c.position.y = 0; w.vy = Math.abs(w.vy) > 1.2 ? -w.vy * .35 : undefined; } }
     const dd = Math.hypot(w.c.position.x - px, w.c.position.z - pz); if (dd < nd) { nd = dd; nw = w; }
   });
-  if (nw && !bpOpen && !dead && keys.KeyR) pr = Math.min(1, pr + dt / 3); else pr = Math.max(0, pr - dt * 2);
-  pp.style.display = nw && !bpOpen && !dead ? 'flex' : 'none'; if (nw) { ppn.textContent = IT[nw.id].n; pp.style.setProperty('--p', pr * 100); }
+  if (nw && !bpOpen && !dead && keys.KeyR && performance.now() >= fullUntil) pr = Math.min(1, pr + dt / 3); else pr = Math.max(0, pr - dt * 2);
+  pp.style.display = nw && !bpOpen && !dead ? 'flex' : 'none'; if (nw) { ppn.textContent = performance.now() < fullUntil ? 'Backpack full' : IT[nw.id].n; pp.style.setProperty('--p', pr * 100); }
   if (pr >= 1) { pr = 0; pickUp(nw); }
   const rw = world.find(w => w.id == 'radio'), rd = rw ? Math.hypot(rw.c.position.x - px, rw.c.position.z - pz) : 99;
   if (snd.radio_static) snd.radio_static.s.setVolume(lerp(snd.radio_static.s.getVolume(), rd < 7 ? .5 * (1 - rd / 7) : 0, 1 - Math.exp(-dt * 4)));
