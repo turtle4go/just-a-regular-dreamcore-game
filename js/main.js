@@ -165,7 +165,7 @@ const scatter = (p, h, n, a, b, mx, room, at) => load(p).then(o => {
   if (!o) return; const w = fit(o, h, mx); shade(w);
   for (let k = 0; k < n; k++) {
     const [cx, cz] = at && at.length ? [at[k % at.length][0] + .9, at[k % at.length][1]] : pick(a, b, room), c = w.clone();
-    c.position.set(cx + (rnd() - .5) * 1.6, 0, cz + (rnd() - .5) * 1.6); c.rotation.y = rnd() * 6.28; scene.add(c); c.updateMatrixWorld(true); boxes.push(new THREE.Box3().setFromObject(c)); (P[p] = P[p] || []).push([c.position.x, c.position.z]);
+    c.position.set(cx + (rnd() - .5) * 1.6, 0, cz + (rnd() - .5) * 1.6); c.rotation.y = rnd() * 6.28; scene.add(c); c.updateMatrixWorld(true); boxes.push(new THREE.Box3().setFromObject(c)); (P[p] = P[p] || []).push([c.position.x, c.position.z]); anchor(p, c.position.x, c.position.z);
   }
 });
 scatter('trashcan', .75, 6, 1, GW - 1); scatter('chair', .95, 10, 32, GW - 1); scatter('oldtv', .55, 6, 1, GW - 1);
@@ -219,6 +219,7 @@ const sound = (n, loop, vol) => AL.load(A + 'audio/' + n + '.mp3', b => {
 sound('light_ambience', 1, .5); sound('wind_ambience', 1, .25); sound('rain_ambience', 1, .18);
 ['walking_ground', 'walking_onwater', 'sprinting', 'breathing'].forEach(n => sound(n, 1, 0));
 sound('ow_damage', 0, .22); sound('stomachgrowling', 0, .5); sound('ear_ringing_death', 0, 0); sound('light_hum_while_respawn', 0, .7);
+sound('radio_static', 1, 0); sound('eating_pills', 0, .7); sound('drinking_liquid', 0, .7); sound('chewing_softly', 0, .7); sound('picking_object_up', 0, .5);
 sound('flashlight', 0, .6); sound('distant_doorbang', 0, .25); sound('randomkidslaughing', 0, .3); sound('randomcreak', 0, .35); sound('walking_grass', 1, 0);
 const unlock = () => { lis.context.resume(); if (started) return; started = 1; Object.values(snd).forEach(o => o.loop && o.s.play()); };
 const once = n => { const o = snd[n]; if (o) { if (o.s.isPlaying) o.s.stop(); o.s.play(); } };
@@ -227,14 +228,14 @@ const bang = () => { if (started) once(EV[Math.floor(Math.random() * 3)]); setTi
 
 /* ---------- player ---------- */
 const keys = {}, hint = document.getElementById('hint'), bar = document.getElementById('st'), cv = renderer.domElement;
-addEventListener('keydown', e => { if (dead) return; keys[e.code] = 1; if (e.code == 'KeyF' && !e.repeat) { fl = 1 - fl; once('flashlight'); } });
+addEventListener('keydown', e => { if (dead) return; if (e.code == 'KeyG' || (e.code == 'Escape' && bpOpen)) { e.preventDefault(); toggleBp(); return; } if (bpOpen) return; keys[e.code] = 1; if (e.code == 'KeyF' && !e.repeat) { fl = 1 - fl; once('flashlight'); } });
 addEventListener('keyup', e => keys[e.code] = 0);
 let locked = 0, yaw = -Math.PI / 2, pit = 0, ty = yaw, tp = 0;
 cv.addEventListener('click', () => { cv.requestPointerLock && cv.requestPointerLock(); unlock(); });
 const pauseEl = document.getElementById('pause'); let played = 0;
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === cv; if (locked) played = 1; else for (const k in keys) keys[k] = 0;
-  hint.style.display = played ? 'none' : ''; pauseEl.classList.toggle('on', !!played && !locked);
+  hint.style.display = played ? 'none' : ''; pauseEl.classList.toggle('on', !!played && !locked && !bpOpen);
 });
 pauseEl.addEventListener('click', () => { cv.requestPointerLock(); unlock(); });
 addEventListener('mousemove', e => { if (!locked) return; ty -= e.movementX * .0011; tp = Math.max(-1.3, Math.min(1.3, tp - e.movementY * .0011)); });
@@ -246,7 +247,7 @@ const hit = (x, z) => {
 };
 let px = 1.5 * C, pz = 1.5 * C, vx = 0, vz = 0, bt = 0, stam = 1, tired = 0;
 /* ---------- health, hunger, damage, death ---------- */
-let hp = 100, hunger = 100, hungerT = 0, starveT = 0, growlT = 0, dmg = 0, hl = 0, dead = 0, deadAt = 0;
+let hp = 100, hunger = 100, hungerT = 0, starveT = 0, growlT = 0, dmg = 0, hl = 0, dead = 0, deadAt = 0, humAt = 0, goldT = 0, bpOpen = 0;
 const hpEl = document.getElementById('health'), hgEl = document.getElementById('hunger');
 const mkDiv = css => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;pointer-events:none;' + css; document.body.appendChild(d); return d; };
 const fxR = mkDiv('z-index:5;opacity:0;background:radial-gradient(ellipse at center,rgba(90,0,0,.15) 25%,rgba(160,0,0,.9) 100%)');
@@ -263,10 +264,99 @@ function die() {
   const t = document.getElementById('dtxt'), say = x => { t.style.opacity = 0; setTimeout(() => { t.textContent = x; t.style.opacity = 1; }, 600); };
   setTimeout(() => { snd.ear_ringing_death && snd.ear_ringing_death.s.stop(); say(['You have purpose.', "You can't die now."][Math.floor(Math.random() * 2)]); }, 5000);
   setTimeout(() => say('You can still wake up..'), 8000);
-  setTimeout(() => { const h = snd.light_hum_while_respawn; if (h) { h.s.setLoop(true); h.s.play(); } whiteEl.style.opacity = 1; }, 10000);
+  setTimeout(() => { const h = snd.light_hum_while_respawn; if (h) { h.s.setLoop(true); h.s.setVolume(0); h.s.play(); humAt = performance.now(); } whiteEl.style.opacity = 1; }, 10000);
   setTimeout(() => location.reload(), 17000);
 }
 window.game = {hurt, heal, eat: (h, g) => { hunger = Math.min(100, hunger + g); heal(h); }};
+/* ---------- backpack, items, pickups ---------- */
+const rr = (a, b) => a + Math.random() * (b - a), up = x => Math.min(100, x);
+const ply = (n, v) => { const o = snd[n]; if (!o) return; const a = new THREE.Audio(lis); a.setBuffer(o.s.buffer); a.setVolume(v); a.play(); };
+const IT = {
+  flashlight: {n: 'Flashlight', m: 'old_flashlight_view_only', d: 'Just a regular handheld flashlight. It seems to have infinite battery somehow.', nodrop: 1, free: 1, keep: 1, use: () => { fl = 1 - fl; once('flashlight'); }},
+  radio: {n: 'Vintage Radio', m: 'vintage_wooden_radio', s: .4, keep: 1, d: "Some chunks of the radio are missing, but it's still in good condition. The signal is low.", use: () => ply('radio_static', .5)},
+  letter: {n: 'Classified Letter', m: 'classified_letter_meg', s: .3, keep: 1, free: 1, d: 'The ink is degraded, but you can make out the bolded text, M.E.G.', use: () => paper.classList.toggle('on')},
+  vhs: {n: 'VHS Tape', m: 'vhs_tape', s: .25, nouse: 1, d: 'A vintage VHS tape, in which many are scattered across the backrooms. The name is too degraded to be visible. You may need this later.'},
+  pills: {n: 'Stamina Pills', m: 'pills', s: .2, d: 'Judging by the name, they probably increase your stamina for a certain period of time.', use: () => { ply('eating_pills', .7); goldT = 25; }},
+  pain: {n: 'Liquid Pain', m: 'liquid_pain', s: .35, d: 'Warning: Side effects include rapid tissue dissolution, severe internal organ failure, or even death.', use: () => { ply('drinking_liquid', .7); hunger = up(hunger + rr(50, 60)); hurt(rr(40, 60)); }},
+  water: {n: 'Almond Water', m: 'almond_water', s: .35, d: "Victoria's Kitchen's Almond Water is an abundant source of hydration!", use: () => { ply('drinking_liquid', .7); hunger = up(hunger + rr(20, 40)); heal(10); }},
+  ration: {n: 'Royal Ration', m: 'royal_ration', s: .25, d: "All royal rations measure at exactly 9cm in length, 6cm in width, and 3cm in thickness; big enough to fit in one's palm. If you like gelatin, there's no doubt you will like this too.", use: () => { ply('chewing_softly', .7); stam *= .5; hunger = up(hunger + rr(40, 50)); heal(25); }}
+};
+const Mc = {}, getM = id => Mc[id] || (Mc[id] = load(IT[id].m).then(o => o && fit(o, 0, 1.6)));
+const world = [], inv = [{id: 'flashlight', c: 1}, null, null, null, null, null, null];
+let sel = 0, cdUntil = 0, drag = 0, pr = 0;
+const put = (id, x, z, y, fall) => getM(id).then(w => { if (!w) return; const c = w.clone(); c.scale.setScalar(IT[id].s / 1.6); c.position.set(x, y || 0, z); c.rotation.y = rnd() * 6.28; scene.add(c); world.push({id, c, vy: fall ? 0 : undefined}); });
+const cnt = {}, radioPick = Math.floor(rnd() * 7), letterPick = Math.floor(rnd() * 5);
+const anchor = (p, x, z) => {
+  const k = cnt[p] = (cnt[p] || 0) + 1;
+  if (p == 'shopping_cart' && rnd() < .5) put('ration', x, z, .85);
+  if (p == 'office_desk' && k - 1 == radioPick) put('radio', x, z, .8);
+  if (p == 'rusty_filing_cabinet' && k - 1 == letterPick) put('letter', x + .5, z, 0);
+  if (p == 'giant_mushroom' && rnd() < .5) put('pain', x + 1.2, z, 0);
+  if (p.startsWith('abandoned') && rnd() < .25) put('pills', x + 1, z, 0);
+  if ((p == 'simple_bunk_bed' || p == 'armchair') && x < 16 * C && rnd() < .25) put('water', x, z, p == 'armchair' ? .5 : .9);
+};
+const WT = {pain: 1, water: 1, ration: 1 / 3, pills: 1 / 4, vhs: 1 / 2};
+for (let k = 0; k < 16; k++) {
+  const [x, z] = pick(1, GW - 1), ok = Object.keys(WT).filter(i => i != 'water' || x < 16 * C); let r = rnd() * ok.reduce((a, i) => a + WT[i], 0);
+  for (const i of ok) if ((r -= WT[i]) <= 0) { put(i, x + rnd() - .5, z + rnd() - .5, 0); break; }
+}
+const css = document.createElement('style');
+css.textContent = `#bp{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;gap:5vw;color:#ece6b4;background:linear-gradient(90deg,rgba(0,0,0,.85),rgba(0,0,0,.6));transform:translateX(-101%);visibility:hidden;transition:transform .75s cubic-bezier(.16,.8,.2,1),visibility 0s .75s}
+#bp.on{transform:none;visibility:visible;transition:transform .75s cubic-bezier(.16,.8,.2,1)}
+#bp h1{font-weight:normal;letter-spacing:.3em;font-size:38px;margin:0 0 22px}
+#sl{display:flex;gap:10px;margin-bottom:26px}.slot{width:62px;height:62px;border:1px solid rgba(236,230,180,.25);background:rgba(255,255,255,.04);position:relative;cursor:pointer;transition:.2s}
+.slot.s{border-color:#ece6b4;background:rgba(236,230,180,.12)}.slot img{width:100%;height:100%;object-fit:contain}.slot i{position:absolute;right:4px;bottom:2px;font-size:12px;font-style:normal}
+#inf{width:420px;min-height:190px}#inf h2{font-weight:normal;font-size:26px;letter-spacing:.1em;margin:0 0 10px}#inf hr{border:0;height:1px;background:#ece6b4;opacity:.5;margin:0 0 12px;transform-origin:left}#inf p{margin:0 0 18px;line-height:1.6;font-size:15px;opacity:.85}
+#inf.a h2,#inf.a p{animation:fi .6s ease both}#inf.a hr{animation:hr .6s ease both}#inf.a p{animation-delay:.2s}@keyframes fi{from{opacity:0;transform:translateX(-12px)}}@keyframes hr{from{transform:scaleX(0)}}
+#bp button{background:none;border:1px solid rgba(236,230,180,.4);color:#ece6b4;padding:8px 22px;margin-right:10px;letter-spacing:.1em;cursor:pointer;font:inherit}#bp button:hover{background:rgba(236,230,180,.15)}#bp button:disabled{opacity:.3;cursor:default}
+#vw{position:relative;width:300px;height:340px}#vw canvas{cursor:grab}#vw div{position:absolute;bottom:14px;left:60px;width:180px;height:22px;background:radial-gradient(ellipse,rgba(0,0,0,.7),transparent 70%)}
+#paper{position:fixed;z-index:60;left:50%;top:0;width:min(520px,86vw);transform:translate(-50%,-120%);background:#f3f0e2;color:#1b1b1b;padding:34px 38px;font:italic 17px/1.7 Georgia,serif;box-shadow:0 20px 60px #000;cursor:pointer;transition:transform .8s cubic-bezier(.16,.8,.2,1)}#paper.on{transform:translate(-50%,16vh)}
+#pp{position:fixed;left:50%;top:60%;transform:translateX(-50%);display:none;align-items:center;gap:14px;z-index:6;color:#ece6b4;text-shadow:0 0 6px #000;pointer-events:none}
+#pp u{width:42px;height:42px;border-radius:50%;background:conic-gradient(#ece6b4 calc(var(--p)*1%),rgba(255,255,255,.18) 0);display:flex;align-items:center;justify-content:center;text-decoration:none}#pp u:after{content:'R';width:34px;height:34px;border-radius:50%;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;font-size:15px}`;
+document.head.appendChild(css);
+const bp = document.createElement('div'); bp.id = 'bp';
+bp.innerHTML = '<div><h1>backpack</h1><div id="sl"></div><div id="inf"><h2></h2><hr><p></p></div><button id="ub">Use</button><button id="db">Drop</button></div><div id="vw"><div></div></div>';
+document.body.appendChild(bp);
+const paper = document.createElement('div'); paper.id = 'paper'; paper.innerHTML = '<b>-ough the Major Explorer Group</b> primarily focuses on exploration of the Backrooms, the group maintains a massive array of personnel with varying skills, including the maintenance of colonies/outposts, defense against entities (both during exploration and in colonies), researching the Backro-'; paper.onclick = () => paper.classList.remove('on'); document.body.appendChild(paper);
+const pp = document.createElement('div'); pp.id = 'pp'; pp.innerHTML = '<u></u><span id="ppn"></span>'; document.body.appendChild(pp); const ppn = document.getElementById('ppn');
+const slEl = document.getElementById('sl'), inf = document.getElementById('inf'), useB = document.getElementById('ub'), dropB = document.getElementById('db');
+const r2 = new THREE.WebGLRenderer({alpha: true, antialias: true, preserveDrawingBuffer: true}); r2.setSize(300, 300); r2.setPixelRatio(1.5); document.getElementById('vw').prepend(r2.domElement);
+const scene2 = new THREE.Scene(), cam2 = new THREE.PerspectiveCamera(35, 1, .1, 50), vr = new THREE.Group(); cam2.position.set(0, .2, 3.4);
+scene2.add(vr, new THREE.HemisphereLight(0xffffff, 0x665544, 1.6)); const dl = new THREE.DirectionalLight(0xffeedd, 2); dl.position.set(2, 3, 3); scene2.add(dl);
+r2.domElement.addEventListener('pointerdown', () => drag = 1); addEventListener('pointerup', () => drag = 0);
+r2.domElement.addEventListener('pointermove', e => { if (drag) { vr.rotation.y += e.movementX * .012; vr.rotation.x += e.movementY * .012; } });
+const Th = {}, place = (id) => getM(id).then(w => { vr.clear(); if (!w) return false; const c = w.clone(), ct = new THREE.Box3().setFromObject(c).getCenter(new THREE.Vector3()); c.position.sub(ct); vr.add(c); return true; });
+const thumb = id => Th[id] || (Th[id] = place(id).then(ok => { if (!ok) return ''; vr.rotation.set(.3, .6, 0); r2.render(scene2, cam2); return r2.domElement.toDataURL(); }));
+function show() {
+  slEl.innerHTML = '';
+  inv.forEach((it, i) => {
+    const d = document.createElement('div'); d.className = 'slot' + (i == sel ? ' s' : ''); d.draggable = true;
+    if (it) { d.innerHTML = '<img><i>' + (it.c > 1 ? it.c + 'x' : '') + '</i>'; thumb(it.id).then(u => { d.firstChild.src = u; if (i == sel) place(it.id); }); }
+    d.onclick = () => { sel = i; show(); }; d.ondragstart = e => e.dataTransfer.setData('t', i); d.ondragover = e => e.preventDefault();
+    d.ondrop = e => { const a = +e.dataTransfer.getData('t'); [inv[a], inv[i]] = [inv[i], inv[a]]; sel = i; show(); };
+    slEl.appendChild(d);
+  });
+  const it = inv[sel], I = it && IT[it.id]; inf.classList.remove('a'); void inf.offsetWidth; inf.classList.add('a');
+  inf.querySelector('h2').textContent = I ? I.n : ''; inf.querySelector('p').textContent = I ? I.d : ''; useB.disabled = !I || !!I.nouse; dropB.disabled = !I || !!I.nodrop;
+  if (it) { vr.rotation.set(.3, 0, 0); place(it.id); } else vr.clear();
+}
+useB.onclick = () => {
+  const it = inv[sel], I = it && IT[it.id], now = performance.now(); if (!I || I.nouse || dead || (!I.free && now < cdUntil)) return;
+  if (!I.free) cdUntil = now + 7000; I.use(); if (!I.keep && --it.c <= 0) inv[sel] = null; show();
+};
+dropB.onclick = () => {
+  const it = inv[sel]; if (!it || IT[it.id].nodrop) return; put(it.id, px - Math.sin(yaw) * .9, pz - Math.cos(yaw) * .9, 1.3, 1);
+  if (--it.c <= 0) inv[sel] = null; show();
+};
+function openBp() { if (bpOpen || dead) return; bpOpen = 1; document.exitPointerLock && document.exitPointerLock(); for (const k in keys) keys[k] = 0; if (!inv[sel]) sel = Math.max(0, inv.findIndex(x => x)); show(); bp.classList.add('on'); }
+function closeBp() { bpOpen = 0; bp.classList.remove('on'); paper.classList.remove('on'); cv.requestPointerLock && cv.requestPointerLock(); }
+function toggleBp() { bpOpen ? closeBp() : openBp(); }
+function pickUp(w) {
+  let i = inv.findIndex(x => x && x.id == w.id); if (i < 0) i = inv.indexOf(null); if (i < 0) return;
+  if (inv[i]) inv[i].c++; else inv[i] = {id: w.id, c: 1};
+  scene.remove(w.c); world.splice(world.indexOf(w), 1); ply('picking_object_up', .5); sel = i; openBp(); show();
+}
+bar.style.transition = 'background-color 1.2s,width .1s';
 const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
 (function tick() {
   requestAnimationFrame(tick);
@@ -287,7 +377,21 @@ const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
   const sk = Math.max(0, (50 - hp) / 50) * .03 + dmg * .04, jr = () => (Math.random() - .5) * sk;
   camera.rotation.set(pit + Math.sin(T * .8) * .003 + jr(), yaw + jr(), Math.cos(bt * .5) * .006 * ma + jr() * 1.5);
   camera.fov = lerp(camera.fov, spr ? 80 : 70, k9); camera.updateProjectionMatrix();
+  if (goldT > 0) { goldT -= dt; stam = 1; tired = 0; }
+  bar.style.backgroundColor = goldT > 0 ? 'rgba(255,200,60,.95)' : '';
   bar.style.width = stam * 100 + '%';
+  if (humAt && snd.light_hum_while_respawn) snd.light_hum_while_respawn.s.setVolume(Math.min(.7, (performance.now() - humAt) / 6000 * .7));
+  let nw = null, nd = 1.9;
+  world.forEach(w => {
+    if (w.vy !== undefined) { w.vy -= 9.8 * dt; w.c.position.y += w.vy * dt; if (w.c.position.y <= 0) { w.c.position.y = 0; w.vy = Math.abs(w.vy) > 1.2 ? -w.vy * .35 : undefined; } }
+    const dd = Math.hypot(w.c.position.x - px, w.c.position.z - pz); if (dd < nd) { nd = dd; nw = w; }
+  });
+  if (nw && !bpOpen && !dead && keys.KeyR) pr = Math.min(1, pr + dt / 3); else pr = Math.max(0, pr - dt * 2);
+  pp.style.display = nw && !bpOpen && !dead ? 'flex' : 'none'; if (nw) { ppn.textContent = IT[nw.id].n; pp.style.setProperty('--p', pr * 100); }
+  if (pr >= 1) { pr = 0; pickUp(nw); }
+  const rw = world.find(w => w.id == 'radio'), rd = rw ? Math.hypot(rw.c.position.x - px, rw.c.position.z - pz) : 99;
+  if (snd.radio_static) snd.radio_static.s.setVolume(lerp(snd.radio_static.s.getVolume(), rd < 7 ? .5 * (1 - rd / 7) : 0, 1 - Math.exp(-dt * 4)));
+  if (bpOpen) { if (!drag) vr.rotation.y += dt * .6; r2.render(scene2, cam2); const it = inv[sel], cdl = Math.ceil((cdUntil - performance.now()) / 1000); useB.textContent = it && cdl > 0 && !IT[it.id].free ? `Use (${cdl}s)` : 'Use'; }
   if (!dead) {
     hungerT += dt * (mv ? (spr ? .5 : .25) : 0); if (hungerT >= 1) { hungerT -= 1; hunger = Math.max(0, hunger - 1); }
     if (hunger <= 0) { starveT += dt; if (starveT >= 5) { starveT = 0; hurt(10); } } else starveT = 0;
