@@ -8,7 +8,7 @@
 html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:Georgia,serif}
 canvas{display:block}
 #hint{position:fixed;left:0;right:0;bottom:9%;text-align:center;color:#ece6b4;opacity:.55;font-size:14px;letter-spacing:.12em;pointer-events:none;text-shadow:0 0 8px #000}
-#lungs{position:fixed;left:10px;bottom:20px;height:30px;opacity:.8;pointer-events:none}
+#lungs{position:fixed;left:10px;bottom:20px;height:30px;width:50px;object-fit:contain;object-position:left;opacity:.8;pointer-events:none}
 #bar{position:fixed;left:70px;bottom:34px;width:110px;height:2px;background:rgba(255,255,255,.12);pointer-events:none}
 #st{height:100%;width:100%;background:rgba(236,230,180,.75)}
 #vitals{position:fixed;left:10px;bottom:56px;display:flex;flex-direction:column;gap:6px;pointer-events:none}
@@ -36,14 +36,14 @@ transform:translateX(-101%);visibility:hidden;transition:transform .75s cubic-be
 </head>
 <body>
 <div id="hint">click to begin</div>
-<img id="lungs" src="assets/decals/lungsclip.png" alt="">
+<img id="lungs" src="assets/decals/lungsclip.png?v=3" alt="">
 <div id="bar"><div id="st"></div></div>
 <div id="vitals">
-<div class="vital" id="health" style="--v:100"><img src="assets/decals/heartclip.png" alt=""><div class="t"><div class="f"></div></div></div>
-<div class="vital" id="hunger" style="--v:100"><img src="assets/decals/stomachclip.png" alt=""><div class="t"><div class="f"></div></div></div>
+<div class="vital" id="health" style="--v:100"><img src="assets/decals/heartclip.png?v=3" alt=""><div class="t"><div class="f"></div></div></div>
+<div class="vital" id="hunger" style="--v:100"><img src="assets/decals/stomachclip.png?v=3" alt=""><div class="t"><div class="f"></div></div></div>
 </div>
 <div id="pause">
-<img id="pimg" class="l" style="--i:0" src="assets/decals/pauseclipart.png" alt="">
+<img id="pimg" class="l" style="--i:0" src="assets/decals/pauseclipart.png?v=3" alt="">
 <h1 class="l" style="--i:1">paused</h1>
 <p class="l" style="--i:2"><b>W A S D</b>walk</p>
 <p class="l" style="--i:3"><b>Shift</b>sprint</p>
@@ -51,6 +51,6 @@ transform:translateX(-101%);visibility:hidden;transition:transform .75s cubic-be
 <p class="l" style="--i:5"><b>Esc</b>pause</p>
 <p class="l" style="--i:6;opacity:.6;margin-top:22px">click to continue</p>
 </div>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/main.js?v=3"></script>
 </body>
 </html>
