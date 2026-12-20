@@ -159,16 +159,18 @@ load('light').then(o => {
   if (!o) return; const w = fit(o, 0, 1.2), hh = w.userData.size.y; shade(w);
   base.forEach((p, i) => { if (i % 2) return; const c = w.clone(); c.position.set(p.x, H - hh, p.z); scene.add(c); });
 });
+const P = {};
 const pick = (a, b, room) => { let x, y, t = 0; do { x = a + Math.floor(rnd() * (b - a)); y = 1 + Math.floor(rnd() * (GH - 2)); } while ((g[y][x] || (x >= PR.x0 && x < PR.x0 + PR.w && y >= PR.y0 && y < PR.y0 + PR.h) || (room && [-1, 0, 1].some(i => [-1, 0, 1].some(j => g[y + j][x + i])))) && ++t < 800); return [(x + .5) * C, (y + .5) * C]; };
-const scatter = (p, h, n, a, b, mx, room) => load(p).then(o => {
+const scatter = (p, h, n, a, b, mx, room, at) => load(p).then(o => {
   if (!o) return; const w = fit(o, h, mx); shade(w);
   for (let k = 0; k < n; k++) {
-    const [cx, cz] = pick(a, b, room), c = w.clone();
-    c.position.set(cx + (rnd() - .5) * 1.6, 0, cz + (rnd() - .5) * 1.6); c.rotation.y = rnd() * 6.28; scene.add(c); c.updateMatrixWorld(true); boxes.push(new THREE.Box3().setFromObject(c));
+    const [cx, cz] = at && at.length ? [at[k % at.length][0] + .9, at[k % at.length][1]] : pick(a, b, room), c = w.clone();
+    c.position.set(cx + (rnd() - .5) * 1.6, 0, cz + (rnd() - .5) * 1.6); c.rotation.y = rnd() * 6.28; scene.add(c); c.updateMatrixWorld(true); boxes.push(new THREE.Box3().setFromObject(c)); (P[p] = P[p] || []).push([c.position.x, c.position.z]);
   }
 });
 scatter('trashcan', .75, 6, 1, GW - 1); scatter('chair', .95, 10, 32, GW - 1); scatter('oldtv', .55, 6, 1, GW - 1);
-scatter('armchair', .95, 6, 1, GW - 1); scatter('office_desk', .8, 7, 32, GW - 1); scatter('floor_lamp', 1.6, 6, 1, GW - 1); scatter('simple_studio_light', 1.5, 3, 1, GW - 1);
+scatter('armchair', .95, 6, 1, GW - 1); scatter('office_desk', .8, 7, 32, GW - 1).then(() => scatter('rusty_filing_cabinet', 1.4, 5, 32, GW - 1, 0, 0, P.office_desk));
+scatter('shopping_cart', 1, 5, 1, GW - 1); scatter('destroyed_car_single', 1.5, 1, 1, GW - 1, 3.6, 1); scatter('floor_lamp', 1.6, 6, 1, GW - 1); scatter('simple_studio_light', 1.5, 3, 1, GW - 1);
 scatter('simple_bunk_bed', 1.8, 3, 1, 32, 0, 1); scatter('stop-sign', 2.1, 3, 1, GW - 1);
 scatter('abandoned_childrens_carousel', 2.3, 1, 1, GW - 1, 2.6, 1); scatter('abandoned_childrens_slide', 1.6, 2, 1, GW - 1, 2.4, 1); scatter('giant_mushroom', 2.2, 4, 1, GW - 1, 2.4, 1);
 const grass = [];
@@ -178,7 +180,7 @@ const gt = (() => {
   for (let i = 0; i < 500; i++) { const a = rnd() * 6.28, r = rnd() * 50; x.fillStyle = `rgba(${rnd() < .5 ? '30,45,15' : '110,110,50'},${rnd() * .35})`; x.beginPath(); x.arc(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, rnd() * 3 + 1, 0, 6.3); x.fill(); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
-for (let k = 0; k < 14; k++) {
+for (let k = 0; k < 6; k++) {
   const [x, z] = pick(1, GW - 1), s = 2.2 + rnd() * 2; grass.push([x, z]);
   const d = new THREE.Mesh(new THREE.PlaneGeometry(s, s), new THREE.MeshStandardMaterial({map: gt, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1}));
   d.rotation.set(-Math.PI / 2, 0, rnd() * 6.28); d.position.set(x, .012, z); d.receiveShadow = true; scene.add(d);
@@ -216,6 +218,7 @@ const sound = (n, loop, vol) => AL.load(A + 'audio/' + n + '.mp3', b => {
 }, undefined, () => {});
 sound('light_ambience', 1, .5); sound('wind_ambience', 1, .25); sound('rain_ambience', 1, .18);
 ['walking_ground', 'walking_onwater', 'sprinting', 'breathing'].forEach(n => sound(n, 1, 0));
+sound('ow_damage', 0, .22); sound('stomachgrowling', 0, .5); sound('ear_ringing_death', 0, 0); sound('light_hum_while_respawn', 0, .7);
 sound('flashlight', 0, .6); sound('distant_doorbang', 0, .25); sound('randomkidslaughing', 0, .3); sound('randomcreak', 0, .35); sound('walking_grass', 1, 0);
 const unlock = () => { lis.context.resume(); if (started) return; started = 1; Object.values(snd).forEach(o => o.loop && o.s.play()); };
 const once = n => { const o = snd[n]; if (o) { if (o.s.isPlaying) o.s.stop(); o.s.play(); } };
@@ -224,7 +227,7 @@ const bang = () => { if (started) once(EV[Math.floor(Math.random() * 3)]); setTi
 
 /* ---------- player ---------- */
 const keys = {}, hint = document.getElementById('hint'), bar = document.getElementById('st'), cv = renderer.domElement;
-addEventListener('keydown', e => { keys[e.code] = 1; if (e.code == 'KeyF' && !e.repeat) { fl = 1 - fl; once('flashlight'); } });
+addEventListener('keydown', e => { if (dead) return; keys[e.code] = 1; if (e.code == 'KeyF' && !e.repeat) { fl = 1 - fl; once('flashlight'); } });
 addEventListener('keyup', e => keys[e.code] = 0);
 let locked = 0, yaw = -Math.PI / 2, pit = 0, ty = yaw, tp = 0;
 cv.addEventListener('click', () => { cv.requestPointerLock && cv.requestPointerLock(); unlock(); });
@@ -242,6 +245,28 @@ const hit = (x, z) => {
   return boxes.some(b => x + R > b.min.x && x - R < b.max.x && z + R > b.min.z && z - R < b.max.z);
 };
 let px = 1.5 * C, pz = 1.5 * C, vx = 0, vz = 0, bt = 0, stam = 1, tired = 0;
+/* ---------- health, hunger, damage, death ---------- */
+let hp = 100, hunger = 100, hungerT = 0, starveT = 0, growlT = 0, dmg = 0, hl = 0, dead = 0, deadAt = 0;
+const hpEl = document.getElementById('health'), hgEl = document.getElementById('hunger');
+const mkDiv = css => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;pointer-events:none;' + css; document.body.appendChild(d); return d; };
+const fxR = mkDiv('z-index:5;opacity:0;background:radial-gradient(ellipse at center,rgba(90,0,0,.15) 25%,rgba(160,0,0,.9) 100%)');
+const fxG = mkDiv('z-index:5;opacity:0;background:radial-gradient(ellipse at center,rgba(80,255,120,.08) 30%,rgba(60,220,110,.55) 100%)');
+const deadEl = mkDiv('z-index:100;opacity:0;background:#000;transition:opacity 2.5s;display:flex;align-items:center;justify-content:center;overflow:hidden');
+deadEl.innerHTML = '<div style="position:absolute;inset:-4px;background:repeating-linear-gradient(0deg,rgba(255,255,255,.07) 0 1px,transparent 1px 3px);animation:vhs .25s steps(2) infinite"></div><div id="dtxt" style="position:relative;color:#d9d2a0;font:44px \'Special Elite\',\'Courier New\',monospace;letter-spacing:.12em;text-align:center;opacity:0;transition:opacity 1.2s;text-shadow:2px 0 rgba(255,0,0,.5),-2px 0 rgba(0,200,255,.4)"></div>';
+const whiteEl = mkDiv('z-index:101;opacity:0;background:#fff;transition:opacity 6s ease-in');
+const sty = document.createElement('style'); sty.textContent = "@import url('https://fonts.googleapis.com/css2?family=Special+Elite&display=swap');@keyframes vhs{to{transform:translateY(3px)}}"; document.head.appendChild(sty);
+function hurt(n) { if (dead) return; hp = Math.max(0, hp - n); dmg = 1; once('ow_damage'); if (hp <= 0) die(); }
+function heal(n) { if (dead) return; hp = Math.min(100, hp + n); hl = 1; }
+function die() {
+  if (dead) return; dead = 1; deadAt = performance.now(); for (const k in keys) keys[k] = 0;
+  deadEl.style.opacity = 1; once('ear_ringing_death');
+  const t = document.getElementById('dtxt'), say = x => { t.style.opacity = 0; setTimeout(() => { t.textContent = x; t.style.opacity = 1; }, 600); };
+  setTimeout(() => { snd.ear_ringing_death && snd.ear_ringing_death.s.stop(); say(['You have purpose.', "You can't die now."][Math.floor(Math.random() * 2)]); }, 5000);
+  setTimeout(() => say('You can still wake up..'), 8000);
+  setTimeout(() => { const h = snd.light_hum_while_respawn; if (h) { h.s.setLoop(true); h.s.play(); } whiteEl.style.opacity = 1; }, 10000);
+  setTimeout(() => location.reload(), 17000);
+}
+window.game = {hurt, heal, eat: (h, g) => { hunger = Math.min(100, hunger + g); heal(h); }};
 const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
 (function tick() {
   requestAnimationFrame(tick);
@@ -259,9 +284,19 @@ const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
   bt += dt * (spr ? 11 : 7) * ma;
   const bob = Math.sin(bt) * (spr ? .075 : .04) * ma + Math.sin(T * 1.3) * .008;
   camera.position.set(px, 1.65 + bob, pz);
-  camera.rotation.set(pit + Math.sin(T * .8) * .003, yaw, Math.cos(bt * .5) * .006 * ma);
+  const sk = Math.max(0, (50 - hp) / 50) * .03 + dmg * .04, jr = () => (Math.random() - .5) * sk;
+  camera.rotation.set(pit + Math.sin(T * .8) * .003 + jr(), yaw + jr(), Math.cos(bt * .5) * .006 * ma + jr() * 1.5);
   camera.fov = lerp(camera.fov, spr ? 80 : 70, k9); camera.updateProjectionMatrix();
   bar.style.width = stam * 100 + '%';
+  if (!dead) {
+    hungerT += dt * (mv ? (spr ? .5 : .25) : 0); if (hungerT >= 1) { hungerT -= 1; hunger = Math.max(0, hunger - 1); }
+    if (hunger <= 0) { starveT += dt; if (starveT >= 5) { starveT = 0; hurt(10); } } else starveT = 0;
+    growlT += dt; if (hunger < 25 && growlT > 20) { growlT = 0; once('stomachgrowling'); }
+  } else if (performance.now() - deadAt < 5000 && snd.ear_ringing_death) snd.ear_ringing_death.s.setVolume((performance.now() - deadAt) / 5000);
+  const sh = Math.max(0, (50 - hp) / 50), pulse = .5 + .5 * Math.sin(T * (3 + 5 * sh));
+  dmg = Math.max(0, dmg - dt * 2); hl = Math.max(0, hl - dt * 1.2);
+  fxR.style.opacity = Math.min(1, sh * (.55 + .35 * pulse) + dmg * .7); fxG.style.opacity = hl * .55;
+  hpEl.style.setProperty('--v', hp); hgEl.style.setProperty('--v', hunger);
 
   const water_ = px > PR.x0 * C && px < (PR.x0 + PR.w) * C && pz > PR.y0 * C && pz < (PR.y0 + PR.h) * C;
   const gr = !water_ && grass.some(p => Math.hypot(px - p[0], pz - p[1]) < 1.8);
