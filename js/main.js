@@ -295,7 +295,7 @@ const anchor = (p, x, z) => {
   if (p == 'shopping_cart' && rnd() < .5) put('ration', x + 1.1, z, 0);
   if (p == 'office_desk' && k - 1 == radioPick) put('radio', x, z, .8);
   if (p == 'rusty_filing_cabinet' && k - 1 == letterPick) put('letter', x + .5, z, 0);
-  if (p == 'giant_mushroom' && rnd() < .125 * (x >= 16 * C && x < 32 * C ? 1 / 3 : 1)) put('pain', x + 1.2, z, 0);
+  if (p == 'giant_mushroom' && rnd() < .8 * (x >= 16 * C && x < 32 * C ? 1 / 3 : 1)) put('pain', x + 1.2, z, 0);
   if (p.startsWith('abandoned') && rnd() < .25) put('pills', x + 1, z, 0);
   if ((p == 'simple_bunk_bed' || p == 'armchair') && x < 16 * C && rnd() < .25) put('water', x, z, p == 'armchair' ? .5 : .9);
 };
