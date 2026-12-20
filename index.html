@@ -11,6 +11,13 @@ canvas{display:block}
 #lungs{position:fixed;left:10px;bottom:20px;height:30px;opacity:.8;pointer-events:none}
 #bar{position:fixed;left:70px;bottom:34px;width:110px;height:2px;background:rgba(255,255,255,.12);pointer-events:none}
 #st{height:100%;width:100%;background:rgba(236,230,180,.75)}
+#vitals{position:fixed;left:10px;bottom:56px;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.vital{display:flex;align-items:center;gap:30px;height:30px}
+.vital svg{width:30px;height:30px;fill:none;stroke:#ece6b4;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;opacity:.8}
+.vital .t{width:110px;height:2px;background:rgba(255,255,255,.12)}
+.vital .f{height:100%;width:calc(var(--v) * 1%);transition:width .4s ease,background-color .4s ease}
+#health .f{background:hsl(calc(var(--v) * 1.2) 65% 48%)}
+#hunger .f{background:rgba(214,160,80,.85)}
 #pause{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;padding-left:9vw;box-sizing:border-box;color:#ece6b4;cursor:pointer;
 background:linear-gradient(90deg,rgba(0,0,0,.82),rgba(0,0,0,.55) 55%,rgba(0,0,0,.25));
 transform:translateX(-101%);visibility:hidden;transition:transform .75s cubic-bezier(.16,.8,.2,1),visibility 0s .75s}
@@ -31,6 +38,10 @@ transform:translateX(-101%);visibility:hidden;transition:transform .75s cubic-be
 <div id="hint">click to begin</div>
 <img id="lungs" src="assets/decals/lungsclip.png" alt="">
 <div id="bar"><div id="st"></div></div>
+<div id="vitals">
+<div class="vital" id="health" style="--v:100"><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.5-9.2C1.2 8.6 3 5 6.3 5c2 0 3.5 1.1 5.7 3.3C14.2 6.1 15.7 5 17.7 5 21 5 22.8 8.6 21.5 11.8 19.5 16.4 12 21 12 21z"/></svg><div class="t"><div class="f"></div></div></div>
+<div class="vital" id="hunger" style="--v:100"><svg viewBox="0 0 24 24"><path d="M9 2v4c0 2-5 3-5 9 0 4 3 7 8 7 5 0 8-3 8-6 0-2-1-3-3-3-2 0-3 1-5 0-2-1-2-3-2-5V2"/></svg><div class="t"><div class="f"></div></div></div>
+</div>
 <div id="pause">
 <img id="pimg" class="l" style="--i:0" src="assets/decals/pauseclipart.png" alt="">
 <h1 class="l" style="--i:1">paused</h1>
