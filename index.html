@@ -8,12 +8,12 @@
 html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:Georgia,serif}
 canvas{display:block}
 #hint{position:fixed;left:0;right:0;bottom:9%;text-align:center;color:#ece6b4;opacity:.55;font-size:14px;letter-spacing:.12em;pointer-events:none;text-shadow:0 0 8px #000}
-#lungs{position:fixed;left:10px;bottom:20px;height:30px;width:50px;object-fit:contain;object-position:left;opacity:.8;pointer-events:none}
-#bar{position:fixed;left:70px;bottom:34px;width:110px;height:2px;background:rgba(255,255,255,.12);pointer-events:none}
+#lungs{position:fixed;left:10px;bottom:18px;height:34px;width:40px;object-fit:contain;object-position:center;opacity:.8;pointer-events:none}
+#bar{position:fixed;left:58px;bottom:34px;width:110px;height:2px;background:rgba(255,255,255,.12);pointer-events:none}
 #st{height:100%;width:100%;background:rgba(236,230,180,.75)}
-#vitals{position:fixed;left:10px;bottom:56px;display:flex;flex-direction:column;gap:6px;pointer-events:none}
-.vital{display:flex;align-items:center;gap:10px;height:30px}
-.vital img{height:30px;width:50px;object-fit:contain;object-position:left;opacity:.8}
+#vitals{position:fixed;left:10px;bottom:58px;display:flex;flex-direction:column;gap:4px;pointer-events:none}
+.vital{display:flex;align-items:center;gap:8px;height:34px}
+.vital img{height:34px;width:40px;object-fit:contain;object-position:center;opacity:.8}
 .vital .t{width:110px;height:2px;background:rgba(255,255,255,.12)}
 .vital .f{height:100%;width:calc(var(--v) * 1%);transition:width .4s ease,background-color .4s ease}
 #health .f{background:hsl(calc(var(--v) * 1.2) 65% 48%)}
