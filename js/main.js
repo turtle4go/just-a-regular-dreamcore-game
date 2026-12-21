@@ -144,6 +144,7 @@ function fit(o, h, mx) {
 }
 const shade = w => w.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
 const boxes = [];
+const spawnKeepOut = new THREE.Box3(new THREE.Vector3(1.5 * C - 1.5, -1000, 1.5 * C - 1.5), new THREE.Vector3(1.5 * C + 1.5, 1000, 1.5 * C + 1.5));
 const GSHIFT = {x: 4.55, z: -.15}; // nudge the parking lot: x moves it sideways, z moves it toward/away from the maze
 const annexes = [], rc = new THREE.Raycaster(); rc.firstHitOnly = true;
 const gHit = (x, z) => {
@@ -154,11 +155,17 @@ const gHit = (x, z) => {
   }
   return 0;
 };
-const gy = (A, x, z) => { rc.set(new THREE.Vector3(x, 2.6, z), new THREE.Vector3(0, -1, 0)); const h = rc.intersectObjects(A.meshes, false)[0]; return h ? h.point.y : null; };
-const spot = A => { for (let t = 0; t < 40; t++) { const x = A.x0 + 2 + rnd() * (A.x1 - A.x0 - 4), z = A.z0 + 2 + rnd() * (A.z1 - A.z0 - 4), y = gy(A, x, z); if (y !== null && Math.abs(y) < .3) return [x, z, y]; } };
+const gy = (A, x, z) => { rc.firstHitOnly = false; rc.set(new THREE.Vector3(x, 20, z), new THREE.Vector3(0, -1, 0)); rc.far = 30; const h = rc.intersectObjects(A.meshes, false).find(q => Math.abs(q.point.y) < .3); rc.firstHitOnly = true; rc.far = Infinity; return h ? h.point.y : null; };
+const spot = A => { for (let t = 0; t < 120; t++) { const x = A.x0 + 2 + rnd() * (A.x1 - A.x0 - 4), z = A.z0 + 2 + rnd() * (A.z1 - A.z0 - 4), y = gy(A, x, z); if (y !== null) return [x, z, y]; } };
 const prop = (id, h, n, A) => load(id).then(o => {
   if (!o) return; const w = fit(o, h); shade(w);
-  for (let k = 0; k < n; k++) { const q = spot(A); if (!q) break; const c = w.clone(); c.position.set(q[0], q[2], q[1]); c.rotation.y = rnd() * 6.28; scene.add(c); pts.push([q[0], q[1]]); }
+  let placed = 0, tries = 0;
+  while (placed < n && tries < n * 100) {
+    tries++;
+    const q = spot(A); if (!q) break; const c = w.clone(); c.position.set(q[0], q[2], q[1]); c.rotation.y = rnd() * 6.28; c.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(c).expandByScalar(.3);
+    if (boxes.some(b => b.intersectsBox(bb)) || pts.some(v => v[0] > bb.min.x && v[0] < bb.max.x && v[1] > bb.min.z && v[1] < bb.max.z)) continue;
+    scene.add(c); boxes.push(bb); pts.push([q[0], q[1]]); (P[id] = P[id] || []).push([q[0], q[1]]); placed++;
+  }
 });
 ['parking_garage_template_1'].forEach((p, n) => load(p).then(o => {
   if (!o) return;
@@ -175,12 +182,22 @@ const prop = (id, h, n, A) => load(id).then(o => {
   w.position.x += GSHIFT.x; w.position.z += GSHIFT.z; w.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(w); A.x0 = bb.min.x; A.x1 = bb.max.x; A.z0 = bb.min.z; A.z1 = bb.max.z; // garage floor sits at ground level
   A.meshes.forEach(m => { const b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3()); if (sz.y > 1.5 && Math.min(sz.x, sz.z) < 2.5 && Math.max(sz.x, sz.z) < 40) boxes.push(b); else if (sz.y < .5 && Math.max(sz.x, sz.z) < 3 && b.min.y > 2 && rnd() < .5) m.visible = false; });
+  const entryWidth = Math.min(6, Math.max(3, bestRun.length * .5)), entryX = dx + GSHIFT.x, frontZ = A.z0 + .02, wedgeDepth = 2.4, wedgeBottom = -2.52, wedgeTop = -.03;
+  const floorMesh = A.meshes.map(m => { const b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3()); return {m, b, sz}; }).filter(q => q.sz.y < .5 && Math.abs((q.b.min.y + q.b.max.y) / 2) < .35 && q.sz.x > 4 && q.sz.z > 4).sort((a, b) => b.sz.x * b.sz.z - a.sz.x * a.sz.z)[0]?.m;
+  const floorMat = floorMesh && (Array.isArray(floorMesh.material) ? floorMesh.material[0] : floorMesh.material);
+  const wedgeMat = floorMat ? floorMat.clone() : new THREE.MeshStandardMaterial({color: 0x77796a, roughness: 1}); wedgeMat.side = THREE.DoubleSide;
+  const wx0 = entryX - entryWidth / 2, wx1 = entryX + entryWidth / 2, wa = [wx0, wedgeBottom, frontZ - wedgeDepth], wb = [wx0, wedgeBottom, frontZ], wc = [wx0, wedgeTop, frontZ], wd = [wx1, wedgeBottom, frontZ - wedgeDepth], we = [wx1, wedgeBottom, frontZ], wf = [wx1, wedgeTop, frontZ], wp = [], wu = [];
+  const wedgeTri = (a, b, c) => { for (const v of [a, b, c]) { wp.push(...v); wu.push((v[0] - wx0) / (wx1 - wx0), (v[2] - (frontZ - wedgeDepth)) / wedgeDepth); } };
+  wedgeTri(wa, wc, wf); wedgeTri(wa, wf, wd); wedgeTri(wa, wd, we); wedgeTri(wa, we, wb); wedgeTri(wb, we, wf); wedgeTri(wb, wf, wc); wedgeTri(wa, wb, wc); wedgeTri(wd, wf, we);
+  const wedgeGeo = new THREE.BufferGeometry(); wedgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); wedgeGeo.setAttribute('uv', new THREE.Float32BufferAttribute(wu, 2)); wedgeGeo.computeVertexNormals(); const wedge = new THREE.Mesh(wedgeGeo, wedgeMat); wedge.castShadow = wedge.receiveShadow = true; scene.add(wedge);
   const wall = (a, b, c, d) => boxes.push(new THREE.Box3(new THREE.Vector3(a, 0, b), new THREE.Vector3(c, 3, d)));
   wall(A.x0 - .5, z0, A.x0, A.z1 + .5); wall(A.x1, z0, A.x1 + .5, A.z1 + .5); wall(A.x0, A.z1, A.x1, A.z1 + .5);
   wall(A.x0, z0 - .5, DOORS[n] * C, z0); wall((DOORS[n] + 1) * C, z0 - .5, A.x1, z0);
   annexes.push(A);
-  for (let x = 4; x < s.x; x += 8) for (let z = 4; z < s.z; z += 8) if (rnd() < .5) dk.push([A.x0 + x, A.z0 + z]);
-  for (let x = 2; x < s.x; x += 8) for (let z = 2; z < s.z; z += 8) { const v = new THREE.Vector3(A.x0 + x, 2.7, A.z0 + z); if (!dkAt(v.x, v.z) && rnd() < .5) { v.f = 1; fx.push(v); } }
+  const garageFx = [];
+  for (const fxX of [.22, .5, .78]) for (const fxZ of [.28, .72]) { const v = new THREE.Vector3(A.x0 + (A.x1 - A.x0) * fxX, 2.72, A.z0 + (A.z1 - A.z0) * fxZ); v.f = 1; fx.push(v); garageFx.push(v); }
+  const garagePanels = mkPan(garageFx); garagePanels.material.emissiveIntensity = 5.2;
+  garageFx.forEach(v => { const l = new THREE.PointLight(0xfff0c0, 68, 26, 1.45); l.position.set(v.x, 2.35, v.z); scene.add(l); });
   garageReady(A);
 }));
 load('light').then(o => {
@@ -189,16 +206,17 @@ load('light').then(o => {
 });
 const pud = [], Wp = load('water_puddle').then(o => o && fit(o, .12)), Sg = load('slipper_surface_sign').then(o => o && fit(o, 1.1));
 const puddlesAt = list => Promise.all([Wp, Sg]).then(([w, sg]) => { if (!w) return; list.forEach(([x, z]) => { const c = w.clone(); c.position.set(x, .015, z); c.rotation.y = rnd() * 6.28; scene.add(c); pud.push([x, z]); if (sg && rnd() < .5) { const t = sg.clone(); t.position.set(x + 1, 0, z + .4); t.rotation.y = rnd() * 6.28; scene.add(t); } }); });
-const P = {};
+const P = {}, PB = {};
 const pick = (a, b, room) => { let x, y, t = 0; const o8 = () => { let n = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (!g[y + j][x + i]) n++; return n; }, o4 = () => 4 - [[1, 0], [-1, 0], [0, 1], [0, -1]].reduce((a, [i, j]) => a + g[y + j][x + i], 0); do { x = a + Math.floor(rnd() * (b - a)); y = 1 + Math.floor(rnd() * (GH - 2)); } while ((g[y][x] || (x >= PR.x0 && x < PR.x0 + PR.w && y >= PR.y0 && y < PR.y0 + PR.h) || (room && [-1, 0, 1].some(i => [-1, 0, 1].some(j => g[y + j][x + i]))) || (x >= 32 && o8() < 6 && o4() != 1)) && ++t < 800); return [(x + .5) * C, (y + .5) * C]; };
 const scatter = (p, h, n, a, b, mx, room, at) => load(p).then(o => {
   if (!o) return; const w = fit(o, h, mx); shade(w);
-  let tr = 0;
-  for (let k = 0; k < n; k++) {
-    const [cx, cz] = at && at.length ? [at[k % at.length][0] + 1.5, at[k % at.length][1]] : pick(a, b, room), c = w.clone();
+  let placed = 0, tr = 0;
+  while (placed < n && tr < n * 100) {
+    tr++;
+    const [cx, cz] = at && at.length ? [at[(placed) % at.length][0] + 1.5, at[(placed) % at.length][1]] : pick(a, b, room), c = w.clone();
     c.position.set(cx + (rnd() - .5) * 1.6, 0, cz + (rnd() - .5) * 1.6); c.rotation.y = rnd() * 6.28; c.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(c).expandByScalar(.3);
-    if ((boxes.some(b => b.intersectsBox(bb)) || pts.some(q => q[0] > bb.min.x && q[0] < bb.max.x && q[1] > bb.min.z && q[1] < bb.max.z)) && tr++ < 40) { k--; continue; }
-    scene.add(c); boxes.push(bb); (P[p] = P[p] || []).push([c.position.x, c.position.z]); anchor(p, c.position.x, c.position.z);
+    if (bb.intersectsBox(spawnKeepOut) || boxes.some(v => v.intersectsBox(bb) && !(at && (PB.office_desk || []).includes(v))) || pts.some(q => q[0] > bb.min.x && q[0] < bb.max.x && q[1] > bb.min.z && q[1] < bb.max.z)) continue;
+    scene.add(c); boxes.push(bb); (PB[p] = PB[p] || []).push(bb); (P[p] = P[p] || []).push([c.position.x, c.position.z]); anchor(p, c.position.x, c.position.z); placed++;
   }
 });
 scatter('trashcan', .75, 6, 1, GW - 1); scatter('chair', .95, 10, 32, GW - 1); scatter('oldtv', .55, 6, 1, GW - 1);
@@ -267,13 +285,13 @@ const keys = {}, hint = document.getElementById('hint'), bar = document.getEleme
 addEventListener('keydown', e => { if (dead || (!locked && !bpOpen)) return; if (e.code == 'KeyG' || (e.code == 'Escape' && bpOpen)) { e.preventDefault(); toggleBp(); return; } if (bpOpen) return; keys[e.code] = 1; if (e.code == 'KeyF' && !e.repeat) { fl = 1 - fl; once('flashlight'); } });
 addEventListener('keyup', e => keys[e.code] = 0);
 let locked = 0, yaw = -Math.PI / 2, pit = 0, ty = yaw, tp = 0;
-cv.addEventListener('click', () => { cv.requestPointerLock && cv.requestPointerLock(); unlock(); });
+cv.addEventListener('click', () => { cv.requestPointerLock && cv.requestPointerLock(); });
 const pauseEl = document.getElementById('pause'); let played = 0;
 document.addEventListener('pointerlockchange', () => {
-  locked = document.pointerLockElement === cv; if (locked) played = 1; if (played) lis.context[locked || bpOpen ? 'resume' : 'suspend'](); if (!locked) for (const k in keys) keys[k] = 0;
+  locked = document.pointerLockElement === cv; if (locked) { played = 1; unlock(); } if (played) lis.context[locked || bpOpen ? 'resume' : 'suspend'](); if (!locked) for (const k in keys) keys[k] = 0;
   hint.style.display = played ? 'none' : ''; pauseEl.classList.toggle('on', !!played && !locked && !bpOpen);
 });
-pauseEl.addEventListener('click', () => { cv.requestPointerLock(); unlock(); });
+pauseEl.addEventListener('click', () => { cv.requestPointerLock && cv.requestPointerLock(); });
 addEventListener('mousemove', e => { if (!locked) return; ty -= e.movementX * .0011; tp = Math.max(-1.3, Math.min(1.3, tp - e.movementY * .0011)); });
 const R = .3;
 const hit = (x, z) => {
@@ -345,6 +363,7 @@ const WT = {medkit: 1 / 6, pain: .25, water: 1, ration: 1 / 3, pills: 1 / 4, vhs
 const wt = (i, x) => WT[i] * (i == 'pain' && x >= 16 * C && x < 32 * C ? 1 / 3 : 1);
 for (let k = 0; k < 16; k++) {
   let x, z, t = 0; do { [x, z] = pick(1, GW - 1); } while (pts.some(q => Math.hypot(q[0] - x, q[1] - z) < 1.5) && ++t < 20);
+  if (rnd() >= 1 / 3) continue;
   const ok = Object.keys(WT).filter(i => i != 'water' || x < 16 * C); let r = rnd() * ok.reduce((a, i) => a + wt(i, x), 0);
   for (const i of ok) if ((r -= wt(i, x)) <= 0) { put(i, x + rnd() - .5, z + rnd() - .5, 0); break; }
 }
@@ -499,7 +518,7 @@ const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
   const want = {parkinggarage_ambience_main: inG ? 2 : 0, parkinggarage_ambience_secondary: inG ? .35 : 0, light_ambience: inG ? .05 : px < ZR[0][1] * C ? 1.6 : .3, walking_grass: gr && !spr ? .8 * ma : 0, walking_ground: !water_ && !spr && !gr ? .8 * ma : 0, sprinting: !water_ && spr ? .9 : 0, walking_onwater: water_ ? (spr ? 1 : .8) * ma : 0, breathing: spr ? .8 : stam < .35 ? .45 : 0, rain_ambience: water_ ? .35 : .18};
   for (const n in want) if (snd[n]) snd[n].s.setVolume(lerp(snd[n].s.getVolume(), want[n], 1 - Math.exp(-dt * 5)));
 
-  const d = Math.max(0, ...dk.map(p => 1 - Math.hypot(p[0] - px, p[1] - pz) / 7));
+  const d = inG ? 0 : Math.max(0, ...dk.map(p => 1 - Math.hypot(p[0] - px, p[1] - pz) / 7));
   hemi.intensity = lerp(.85, .02, d); fogc.set(0x9a9868).lerp(dkc, d); scene.fog.color.copy(fogc); scene.background.copy(fogc);
   const fv = Math.random() < .07 ? Math.random() * .15 : 1; panF.material.emissiveIntensity = 2.2 * fv;
   nm.offset.set(T * .012, T * .008);
