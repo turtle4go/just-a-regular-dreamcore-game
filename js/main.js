@@ -181,6 +181,17 @@ const prop = (id, h, n, A) => load(id).then(o => {
   wall(A.x0 - .5, z0, A.x0, A.z1 + .5); wall(A.x1, z0, A.x1 + .5, A.z1 + .5); wall(A.x0, A.z1, A.x1, A.z1 + .5);
   wall(A.x0, z0 - .5, DOORS[n] * C, z0); wall((DOORS[n] + 1) * C, z0 - .5, A.x1, z0);
   { const fs = []; for (let i = 0; i < 12; i++) { const y = gy(A, dx + (i % 3 - 1), z0 + 3 + (i / 3 | 0) * 1.2, 1.2); if (y !== null && y < 1.2) fs.push(y); } fs.sort((a, b) => a - b); A.fy = fs.length ? fs[fs.length >> 1] : 0; } // real floor height inside the lot
+  { const t = .2, bottom = A.fy - .08, top = bb.max.y + .08, h = top - bottom, cy = (top + bottom) / 2, midZ = (z0 + A.z1) / 2, midX = (A.x0 + A.x1) / 2;
+    const walls = [
+      new THREE.Mesh(new THREE.BoxGeometry(t, h, A.z1 - z0 + t), concreteMat),
+      new THREE.Mesh(new THREE.BoxGeometry(t, h, A.z1 - z0 + t), concreteMat),
+      new THREE.Mesh(new THREE.BoxGeometry(A.x1 - A.x0 + t * 2, h, t), concreteMat)
+    ];
+    walls[0].position.set(A.x0 + t / 2, cy, midZ);
+    walls[1].position.set(A.x1 - t / 2, cy, midZ);
+    walls[2].position.set(midX, cy, A.z1 - t / 2);
+    walls.forEach(m => { m.castShadow = m.receiveShadow = true; scene.add(m); A.meshes.push(m); });
+  }
   { const zi = Math.max(0, ZR.findIndex(r => DOORS[n] >= r[0] && DOORS[n] < r[1])), len = 3.4, rw = Math.max(3.4, bestRun.length * .5 + .4), wg = new THREE.Mesh(new THREE.BoxGeometry(rw, .12, Math.hypot(len, A.fy)), mk(Z[zi].fl, rw / 3.4 * 3, 3, .9));
     wg.rotation.x = Math.atan2(-A.fy, len); wg.position.set(dx, A.fy / 2 - .06, z0 - .2 + len / 2); wg.receiveShadow = true; scene.add(wg); wg.updateMatrixWorld(true); A.meshes.push(wg); }
   annexes.push(A);
