@@ -144,7 +144,7 @@ function fit(o, h, mx) {
 }
 const shade = w => w.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
 const boxes = [];
-const GSHIFT = {x: -1.5, z: -.15}; // nudge the parking lot: x moves it sideways, z moves it toward/away from the maze
+const GSHIFT = {x: 2, z: -.15}; // nudge the parking lot: x moves it sideways, z moves it toward/away from the maze
 const annexes = [], rc = new THREE.Raycaster(); rc.firstHitOnly = true;
 const gHit = (x, z) => {
   const dx = x - px, dz = z - pz, d = Math.hypot(dx, dz); if (d < 1e-4) return 0;
