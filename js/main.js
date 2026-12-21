@@ -97,8 +97,8 @@ Z.forEach((z, i) => {
   cells.forEach(([x, y], k) => { m4.setPosition(x * C + C / 2, H / 2, y * C + C / 2); im.setMatrixAt(k, m4); });
   im.castShadow = im.receiveShadow = true; scene.add(im);
 });
-const void_ = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), new THREE.MeshStandardMaterial({color: 0x2a2918, roughness: 1}));
-void_.rotation.x = -Math.PI / 2; void_.position.y = -.03; scene.add(void_);
+const void_ = new THREE.Mesh(new THREE.PlaneGeometry(500, 250 + GH * C), new THREE.MeshStandardMaterial({color: 0x2a2918, roughness: 1}));
+void_.rotation.x = -Math.PI / 2; void_.position.set(0, -.03, (GH * C - 250) / 2); // dark floor stops at the maze's south wall, so nothing sits under the parking lot scene.add(void_);
 const nm = (() => {
   const N = 128, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), d = x.createImageData(N, N);
   const h = (i, j) => { const u = i / N * 6.283, v = j / N * 6.283; return Math.sin(u * 3 + Math.sin(v * 2)) * .5 + Math.sin(v * 4 + u) * .3 + Math.sin((u + v) * 5) * .2; };
@@ -144,6 +144,7 @@ function fit(o, h, mx) {
 }
 const shade = w => w.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
 const boxes = [];
+const GSHIFT = {x: -1.5, z: -.15}; // nudge the parking lot: x moves it sideways, z moves it toward/away from the maze
 const annexes = [], rc = new THREE.Raycaster(); rc.firstHitOnly = true;
 const gHit = (x, z) => {
   const dx = x - px, dz = z - pz, d = Math.hypot(dx, dz); if (d < 1e-4) return 0;
@@ -171,6 +172,7 @@ const prop = (id, h, n, A) => load(id).then(o => {
   for (let k = 0; k < 4; k++) { rot = k * Math.PI / 2; setPos(); const r = openRun(); if (r.length > bestRun.length) { bestRun = r; bestRot = rot; } } // turn the garage so an opening faces the maze
   rot = bestRot; setPos();
   if (bestRun.length) { w.position.x += dx - (bestRun[0] + bestRun[bestRun.length - 1]) / 2; w.updateMatrixWorld(true); }
+  w.position.x += GSHIFT.x; w.position.z += GSHIFT.z; w.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(w); A.x0 = bb.min.x; A.x1 = bb.max.x; A.z0 = bb.min.z; A.z1 = bb.max.z; // garage floor sits at ground level
   A.meshes.forEach(m => { const b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3()); if (sz.y > 1.5 && Math.min(sz.x, sz.z) < 2.5 && Math.max(sz.x, sz.z) < 40) boxes.push(b); else if (sz.y < .5 && Math.max(sz.x, sz.z) < 3 && b.min.y > 2 && rnd() < .5) m.visible = false; });
   const wall = (a, b, c, d) => boxes.push(new THREE.Box3(new THREE.Vector3(a, 0, b), new THREE.Vector3(c, 3, d)));
