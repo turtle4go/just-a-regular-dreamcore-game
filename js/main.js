@@ -149,7 +149,7 @@ const gHit = (x, z) => {
   const dx = x - px, dz = z - pz, d = Math.hypot(dx, dz); if (d < 1e-4) return 0;
   for (const A of annexes) {
     if (x < A.x0 - 1 || x > A.x1 + 1 || z < A.z0 - 1 || z > A.z1 + 1) continue;
-    for (const h of [.9, 1.6]) { rc.set(new THREE.Vector3(px, h, pz), new THREE.Vector3(dx / d, 0, dz / d)); rc.far = d + R; const k = rc.intersectObjects(A.meshes, false).length; rc.far = Infinity; if (k) return 1; }
+    for (const h of [py + .9, py + 1.6]) { rc.set(new THREE.Vector3(px, h, pz), new THREE.Vector3(dx / d, 0, dz / d)); rc.far = d + R; const k = rc.intersectObjects(A.meshes, false).length; rc.far = Infinity; if (k) return 1; }
   }
   return 0;
 };
@@ -161,13 +161,17 @@ const prop = (id, h, n, A) => load(id).then(o => {
 });
 ['parking_garage_template_1'].forEach((p, n) => load(p).then(o => {
   if (!o) return;
-  const w = fit(o, 3.2), s = w.userData.size, dx = (DOORS[n] + .5) * C, z0 = GH * C, A = {x0: dx - s.x / 2, x1: dx + s.x / 2, z0, z1: z0 + s.z, meshes: [], p};
+  const w = fit(o, 5.5), s = w.userData.size, dx = (DOORS[n] + .5) * C, z0 = GH * C, A = {x0: dx - s.x / 2, x1: dx + s.x / 2, z0, z1: z0 + s.z, meshes: [], p};
   w.position.set(dx, 0, z0 + s.z / 2); scene.add(w); w.updateMatrixWorld(true);
   w.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = false; [].concat(m.material).forEach(q => q.side = THREE.DoubleSide); A.meshes.push(m); } });
   A.meshes.forEach(m => m.geometry.computeBoundsTree && m.geometry.computeBoundsTree());
-  const op = []; for (let x = A.x0 + 1; x < A.x1 - 1; x += .5) { rc.set(new THREE.Vector3(x, 1.2, z0 - .3), new THREE.Vector3(0, 0, 1)); rc.far = 2.5; if (!rc.intersectObjects(A.meshes, false).length) op.push(x); } rc.far = Infinity;
-  if (op.length) { let best = [], run = [op[0]]; for (let i = 1; i <= op.length; i++) { if (i < op.length && op[i] - op[i - 1] < .6) run.push(op[i]); else { if (run.length > best.length) best = run; run = [op[i]]; } } const sh = dx - (best[0] + best[best.length - 1]) / 2; w.position.x += sh; w.updateMatrixWorld(true); A.x0 += sh; A.x1 += sh; } // line the garage's opening up with the doorway
-  const f0 = gy(A, dx, z0 + 1.5); if (f0 !== null) { w.position.y -= f0; w.updateMatrixWorld(true); } // entrance floor = ground level
+  let rot = 0, bestRun = [], bestRot = 0;
+  const openRun = () => { const b = new THREE.Box3().setFromObject(w), r = []; for (let x = b.min.x + 1; x < b.max.x - 1; x += .5) { rc.set(new THREE.Vector3(x, 1, z0 - .3), new THREE.Vector3(0, 0, 1)); rc.far = 2.5; if (!rc.intersectObjects(A.meshes, false).length) r.push(x); } rc.far = Infinity; let best = [], run = [r[0]]; for (let i = 1; i <= r.length; i++) { if (i < r.length && r[i] - r[i - 1] < .6) run.push(r[i]); else { if (run.length > best.length) best = run; run = [r[i]]; } } return best; };
+  const setPos = () => { w.rotation.y = rot; w.position.set(0, 0, 0); w.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(w); w.position.set(dx - (b.min.x + b.max.x) / 2, -b.min.y, z0 - b.min.z); w.updateMatrixWorld(true); };
+  for (let k = 0; k < 4; k++) { rot = k * Math.PI / 2; setPos(); const r = openRun(); if (r.length > bestRun.length) { bestRun = r; bestRot = rot; } } // turn the garage so an opening faces the maze
+  rot = bestRot; setPos();
+  if (bestRun.length) { w.position.x += dx - (bestRun[0] + bestRun[bestRun.length - 1]) / 2; w.updateMatrixWorld(true); }
+  const bb = new THREE.Box3().setFromObject(w); A.x0 = bb.min.x; A.x1 = bb.max.x; A.z0 = bb.min.z; A.z1 = bb.max.z; // garage floor sits at ground level
   A.meshes.forEach(m => { const b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3()); if (sz.y > 1.5 && Math.min(sz.x, sz.z) < 2.5 && Math.max(sz.x, sz.z) < 40) boxes.push(b); else if (sz.y < .5 && Math.max(sz.x, sz.z) < 3 && b.min.y > 2 && rnd() < .5) m.visible = false; });
   const wall = (a, b, c, d) => boxes.push(new THREE.Box3(new THREE.Vector3(a, 0, b), new THREE.Vector3(c, 3, d)));
   wall(A.x0 - .5, z0, A.x0, A.z1 + .5); wall(A.x1, z0, A.x1 + .5, A.z1 + .5); wall(A.x0, A.z1, A.x1, A.z1 + .5);
@@ -277,7 +281,7 @@ const hit = (x, z) => {
 };
 let px = 1.5 * C, pz = 1.5 * C, vx = 0, vz = 0, bt = 0, stam = 1, tired = 0;
 /* ---------- health, hunger, damage, death ---------- */
-let hp = 100, hunger = 100, hungerT = 0, starveT = 0, growlT = 0, dmg = 0, hl = 0, dead = 0, deadAt = 0, humAt = 0, goldT = 0, bpOpen = 0, slipT = 0, lockT = 0;
+let hp = 100, hunger = 100, hungerT = 0, starveT = 0, growlT = 0, dmg = 0, hl = 0, dead = 0, deadAt = 0, humAt = 0, goldT = 0, bpOpen = 0, slipT = 0, lockT = 0, py = 0;
 const hpEl = document.getElementById('health'), hgEl = document.getElementById('hunger');
 const mkDiv = css => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;pointer-events:none;' + css; document.body.appendChild(d); return d; };
 const fxR = mkDiv('z-index:5;opacity:0;background:radial-gradient(ellipse at center,rgba(90,0,0,.15) 25%,rgba(160,0,0,.9) 100%)');
@@ -449,10 +453,13 @@ const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
   vx = lerp(vx, mv * (-Math.sin(yaw) * f + Math.cos(yaw) * r) / l * sp, kv); vz = lerp(vz, mv * (-Math.cos(yaw) * f - Math.sin(yaw) * r) / l * sp, kv);
   const nx = px + vx * dt; if (!hit(nx, pz)) px = nx;
   const nz = pz + vz * dt; if (!hit(px, nz)) pz = nz;
+  let tY = 0;
+  for (const A of annexes) if (px > A.x0 && px < A.x1 && pz > A.z0 && pz < A.z1) { tY = py; rc.set(new THREE.Vector3(px, py + 1.2, pz), new THREE.Vector3(0, -1, 0)); rc.far = 2.6; const h = rc.intersectObjects(A.meshes, false)[0]; rc.far = Infinity; if (h && h.point.y > py - 1.2 && h.point.y < py + .7) tY = h.point.y; }
+  py = lerp(py, tY, 1 - Math.exp(-dt * 10)); // walk up and down ramps
   const speed = Math.hypot(vx, vz), ma = Math.min(1, speed / 2.1);
   bt += dt * (spr ? 11 : 7) * ma;
   const bob = Math.sin(bt) * (spr ? .075 : .04) * ma + Math.sin(T * 1.3) * .008;
-  camera.position.set(px, 1.65 + bob, pz);
+  camera.position.set(px, 1.65 + bob + py, pz);
   const sk = Math.max(0, (50 - hp) / 50) * .016 + dmg * .03, jr = () => (Math.random() - .5) * sk;
   camera.rotation.set(pit + Math.sin(T * .8) * .003 + jr() + slipT * .15, yaw + jr(), Math.cos(bt * .5) * .006 * ma + jr() * 1.5 + slipT * Math.sin(slipT * 12) * .25);
   camera.fov = lerp(camera.fov, spr ? 80 : 70, k9); camera.updateProjectionMatrix();
