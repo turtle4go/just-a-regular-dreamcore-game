@@ -456,7 +456,7 @@ function crateTick(dt, T) {
   crates.forEach(k => {
     if (!k.c) {
       if (k.busy || now < k.next) return; k.busy = 1;
-      CM.then(w => { k.busy = 0; if (!w) return; const l = crateLights[Math.floor(rnd() * crateLights.length)]; k.c = w.clone(); k.c.position.set(l.x, gy0(), l.z); shade(k.c); scene.add(k.c); k.t = now;
+      CM.then(w => { k.busy = 0; if (!w) return; const l = crateLights[Math.floor(rnd() * crateLights.length)]; k.c = w.clone(); k.c.position.set(l.x, gy0() - 3.5, l.z); shade(k.c); scene.add(k.c); k.t = now;
         k.act = {act: 1, c: k.c, label: () => 'Break crate', ready: () => !k.shake, go: () => { k.shake = .45; ply('woodcrate_destroy', .8); }}; acts.push(k.act); });
       return;
     }
