@@ -181,8 +181,8 @@ const prop = (id, h, n, A) => load(id).then(o => {
   wall(A.x0 - .5, z0, A.x0, A.z1 + .5); wall(A.x1, z0, A.x1 + .5, A.z1 + .5); wall(A.x0, A.z1, A.x1, A.z1 + .5);
   wall(A.x0, z0 - .5, DOORS[n] * C, z0); wall((DOORS[n] + 1) * C, z0 - .5, A.x1, z0);
   { const fs = []; for (let i = 0; i < 12; i++) { const y = gy(A, dx + (i % 3 - 1), z0 + 3 + (i / 3 | 0) * 1.2, 1.2); if (y !== null && y < 1.2) fs.push(y); } fs.sort((a, b) => a - b); A.fy = fs.length ? fs[fs.length >> 1] : 0; } // real floor height inside the lot
-  { const zi = Math.max(0, ZR.findIndex(r => DOORS[n] >= r[0] && DOORS[n] < r[1])), len = 3.4, wg = new THREE.Mesh(new THREE.BoxGeometry(3.4, .12, Math.hypot(len, A.fy)), mk(Z[zi].fl, 3, 3, .9));
-    wg.rotation.x = Math.atan2(-A.fy, len); wg.position.set(dx, A.fy / 2 - .06, z0 - .2 + len / 2); wg.receiveShadow = true; scene.add(wg); wg.updateMatrixWorld(true); A.meshes.push(wg); } // ramp that fills the gap, same texture as the maze floor
+  { const zi = Math.max(0, ZR.findIndex(r => DOORS[n] >= r[0] && DOORS[n] < r[1])), len = 3.4, rw = Math.max(3.4, bestRun.length * .5 + .4), wg = new THREE.Mesh(new THREE.BoxGeometry(rw, .12, Math.hypot(len, A.fy)), mk(Z[zi].fl, rw / 3.4 * 3, 3, .9));
+    wg.rotation.x = Math.atan2(-A.fy, len); wg.position.set(dx, A.fy / 2 - .06, z0 - .2 + len / 2); wg.receiveShadow = true; scene.add(wg); wg.updateMatrixWorld(true); A.meshes.push(wg); }
   annexes.push(A);
   A.meshes.slice().forEach(m => { // cover the model's red doors with concrete panels
     const b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3()), t = Math.min(sz.x, sz.z), wd = Math.max(sz.x, sz.z);
