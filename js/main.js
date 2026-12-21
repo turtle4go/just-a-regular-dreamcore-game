@@ -202,8 +202,8 @@ const prop = (id, h, n, A) => load(id).then(o => {
       cover.position.copy(b.getCenter(new THREE.Vector3())); scene.add(cover); cover.updateMatrixWorld(true); A.meshes.push(cover);
     }
   });
-  for (let x = 4; x < s.x; x += 8) for (let z = 4; z < s.z; z += 8) if (rnd() < .5) dk.push([A.x0 + x, A.z0 + z]);
-  const gls = []; for (let x = 2; x < s.x; x += 8) for (let z = 2; z < s.z; z += 8) { const v = new THREE.Vector3(A.x0 + x, A.fy + 2.7, A.z0 + z); if (!dkAt(v.x, v.z) && rnd() < .5) { v.f = 1; v.g = 1; fx.push(v); gls.push(v); } }
+  for (let x = 4; x < A.x1 - A.x0 - 2; x += 8) for (let z = 4; z < A.z1 - A.z0 - 2; z += 8) if (rnd() < .5) dk.push([A.x0 + x, A.z0 + z]);
+  const gls = []; for (let x = 2; x < A.x1 - A.x0 - 2; x += 8) for (let z = 2; z < A.z1 - A.z0 - 2; z += 8) { const v = new THREE.Vector3(A.x0 + x, A.fy + 2.7, A.z0 + z); if (!dkAt(v.x, v.z) && rnd() < .5) { v.f = 1; v.g = 1; fx.push(v); gls.push(v); } }
   gPan = mkPan(gls); // glaring flickering ceiling panels, like the rest of the map
   garageReady(A);
 }));
@@ -440,7 +440,7 @@ const mkVend = (x, z) => { const k = {uses: 0, cd: 0}; return {act: 1, c: {posit
 }}; };
 function garageReady(A) {
   puddlesAt(Array.from({length: 3}, () => spot(A)).filter(Boolean).map(q => [q[0], q[1], q[2]]));
-  prop('cardboard_boxes', .7, 3, A); crateLights = fx.filter(v => v.f && v.x > A.x0 && v.x < A.x1 && v.z > A.z0);
+  prop('cardboard_boxes', .7, 3, A); crateLights = Array.from({length: 30}, () => ({x: A.x0 + 2 + rnd() * (A.x1 - A.x0 - 4), z: A.z0 + 2 + rnd() * (A.z1 - A.z0 - 4)}));
 }
 const inView = q => { const v = new THREE.Vector3(q.x, 1, q.z).project(camera); return v.z < 1 && Math.abs(v.x) < 1.2 && Math.abs(v.y) < 1.2 && Math.hypot(q.x - px, q.z - pz) < 30; };
 function shatter(k) {
