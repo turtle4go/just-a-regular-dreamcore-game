@@ -28,6 +28,7 @@ for (let i = 0; i < 22; i++) carve(1 + Math.floor(rnd() * (GW - 8)), 1 + Math.fl
 const PR = {x0: 18, y0: 5, w: 9, h: 9};
 carve(PR.x0, PR.y0, PR.w, PR.h);
 for (const [px, py] of [[2, 2], [6, 2], [2, 6], [6, 6], [4, 4]]) g[PR.y0 + py][PR.x0 + px] = 1;
+const DOORS = [1 + 2 * (3 + Math.floor(rnd() * 18))]; for (const d of DOORS) g[GH - 1][d] = 0; // the only doorways: one into each template area
 const ZR = [[0, 16], [16, 32], [32, GW]];
 const exposed = (x, y) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => { const X = x + a, Y = y + b; return X >= 0 && Y >= 0 && X < GW && Y < GH && !g[Y][X]; });
 
@@ -141,26 +142,36 @@ function fit(o, h, mx) {
 }
 const shade = w => w.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
 const boxes = [];
-let cur = 4;
-const ANNEX = []; // sealed off for now; add model prefixes here to bring the template rooms back
-for (const p of ANNEX) load(p).then(o => {
-  if (!o) return;
-  const w = fit(o, 3.2), s = w.userData.size;
-  w.position.set(cur + s.x / 2, 0, GH * C + 8 + s.z / 2); cur += s.x + 8; scene.add(w); w.updateMatrixWorld(true);
-  w.traverse(m => {
-    if (!m.isMesh) return;
-    m.castShadow = m.receiveShadow = true; [].concat(m.material).forEach(q => q.side = THREE.DoubleSide);
-    const b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3());
-    if (sz.y > 1.5 && Math.min(sz.x, sz.z) < 2.5 && Math.max(sz.x, sz.z) < 40) boxes.push(b);
-  });
-  for (let x = 2; x < s.x; x += 8) for (let z = 2; z < s.z; z += 8) fx.push(new THREE.Vector3(w.position.x - s.x / 2 + x, 2.7, w.position.z - s.z / 2 + z));
+const annexes = [], rc = new THREE.Raycaster();
+const gy = (A, x, z) => { rc.set(new THREE.Vector3(x, 2.6, z), new THREE.Vector3(0, -1, 0)); const h = rc.intersectObjects(A.meshes, false)[0]; return h ? h.point.y : null; };
+const spot = A => { for (let t = 0; t < 40; t++) { const x = A.x0 + 2 + rnd() * (A.x1 - A.x0 - 4), z = A.z0 + 2 + rnd() * (A.z1 - A.z0 - 4), y = gy(A, x, z); if (y !== null && Math.abs(y) < .3) return [x, z, y]; } };
+const prop = (id, h, n, A) => load(id).then(o => {
+  if (!o) return; const w = fit(o, h); shade(w);
+  for (let k = 0; k < n; k++) { const q = spot(A); if (!q) break; const c = w.clone(); c.position.set(q[0], q[2], q[1]); c.rotation.y = rnd() * 6.28; scene.add(c); pts.push([q[0], q[1]]); }
 });
+['parking_garage_template_1'].forEach((p, n) => load(p).then(o => {
+  if (!o) return;
+  const w = fit(o, 3.2), s = w.userData.size, dx = (DOORS[n] + .5) * C, z0 = GH * C, A = {x0: dx - s.x / 2, x1: dx + s.x / 2, z0, z1: z0 + s.z, meshes: [], p};
+  w.position.set(dx, 0, z0 + s.z / 2); scene.add(w); w.updateMatrixWorld(true);
+  w.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; [].concat(m.material).forEach(q => q.side = THREE.DoubleSide); A.meshes.push(m); } });
+  const f0 = gy(A, dx, z0 + 1.5); if (f0 !== null) { w.position.y -= f0; w.updateMatrixWorld(true); } // entrance floor = ground level
+  A.meshes.forEach(m => { const b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3()); if (sz.y > 1.5 && Math.min(sz.x, sz.z) < 2.5 && Math.max(sz.x, sz.z) < 40) boxes.push(b); });
+  const wall = (a, b, c, d) => boxes.push(new THREE.Box3(new THREE.Vector3(a, 0, b), new THREE.Vector3(c, 3, d)));
+  wall(A.x0 - .5, z0, A.x0, A.z1 + .5); wall(A.x1, z0, A.x1 + .5, A.z1 + .5); wall(A.x0, A.z1, A.x1, A.z1 + .5);
+  wall(A.x0, z0 - .5, DOORS[n] * C, z0); wall((DOORS[n] + 1) * C, z0 - .5, A.x1, z0);
+  annexes.push(A);
+  for (let x = 4; x < s.x; x += 8) for (let z = 4; z < s.z; z += 8) if (rnd() < .5) dk.push([A.x0 + x, A.z0 + z]);
+  for (let x = 2; x < s.x; x += 8) for (let z = 2; z < s.z; z += 8) { const v = new THREE.Vector3(A.x0 + x, 2.7, A.z0 + z); if (!dkAt(v.x, v.z)) { v.f = 1; fx.push(v); } }
+  garageReady(A);
+}));
 load('light').then(o => {
   if (!o) return; const w = fit(o, 0, 1.2), hh = w.userData.size.y; shade(w);
   base.forEach((p, i) => { if (i % 2) return; const c = w.clone(); c.position.set(p.x, H - hh, p.z); scene.add(c); });
 });
+const pud = [], Wp = load('water_puddle').then(o => o && fit(o, .12)), Sg = load('slipper_surface_sign').then(o => o && fit(o, 1.1));
+const puddlesAt = list => Promise.all([Wp, Sg]).then(([w, sg]) => { if (!w) return; list.forEach(([x, z]) => { const c = w.clone(); c.position.set(x, .015, z); c.rotation.y = rnd() * 6.28; scene.add(c); pud.push([x, z]); if (sg && rnd() < .5) { const t = sg.clone(); t.position.set(x + 1, 0, z + .4); t.rotation.y = rnd() * 6.28; scene.add(t); } }); });
 const P = {};
-const pick = (a, b, room) => { let x, y, t = 0; do { x = a + Math.floor(rnd() * (b - a)); y = 1 + Math.floor(rnd() * (GH - 2)); } while ((g[y][x] || (x >= PR.x0 && x < PR.x0 + PR.w && y >= PR.y0 && y < PR.y0 + PR.h) || (room && [-1, 0, 1].some(i => [-1, 0, 1].some(j => g[y + j][x + i])))) && ++t < 800); return [(x + .5) * C, (y + .5) * C]; };
+const pick = (a, b, room) => { let x, y, t = 0; const o8 = () => { let n = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (!g[y + j][x + i]) n++; return n; }, o4 = () => 4 - [[1, 0], [-1, 0], [0, 1], [0, -1]].reduce((a, [i, j]) => a + g[y + j][x + i], 0); do { x = a + Math.floor(rnd() * (b - a)); y = 1 + Math.floor(rnd() * (GH - 2)); } while ((g[y][x] || (x >= PR.x0 && x < PR.x0 + PR.w && y >= PR.y0 && y < PR.y0 + PR.h) || (room && [-1, 0, 1].some(i => [-1, 0, 1].some(j => g[y + j][x + i]))) || (x >= 32 && o8() < 6 && o4() != 1)) && ++t < 800); return [(x + .5) * C, (y + .5) * C]; };
 const scatter = (p, h, n, a, b, mx, room, at) => load(p).then(o => {
   if (!o) return; const w = fit(o, h, mx); shade(w);
   let tr = 0;
@@ -173,10 +184,11 @@ const scatter = (p, h, n, a, b, mx, room, at) => load(p).then(o => {
 });
 scatter('trashcan', .75, 6, 1, GW - 1); scatter('chair', .95, 10, 32, GW - 1); scatter('oldtv', .55, 6, 1, GW - 1);
 scatter('armchair', .95, 6, 1, GW - 1); scatter('office_desk', .8, 7, 32, GW - 1).then(() => scatter('rusty_filing_cabinet', 1.4, 5, 32, GW - 1, 0, 0, P.office_desk));
-scatter('shopping_cart', 1, 5, 1, GW - 1); scatter('destroyed_car_single', 1.5, 1, 1, GW - 1, 3.6, 1); scatter('floor_lamp', 1.6, 6, 1, GW - 1); scatter('simple_studio_light', 1.5, 3, 1, GW - 1);
+scatter('shopping_cart', 1, 5, 1, GW - 1); scatter('cardboard_boxes', .7, 4, 1, GW - 1); scatter('destroyed_car_single', 1.5, 1, 1, GW - 1, 3.6, 1); scatter('floor_lamp', 1.6, 6, 1, GW - 1); scatter('simple_studio_light', 1.5, 3, 1, GW - 1);
 scatter('simple_bunk_bed', 1.8, 3, 1, 32, 0, 1); scatter('stop-sign', 2.1, 3, 1, GW - 1);
-scatter('abandoned_childrens_carousel', 2.3, 1, 1, GW - 1, 2.6, 1); scatter('abandoned_childrens_slide', 1.6, 2, 1, GW - 1, 2.4, 1); scatter('giant_mushroom', 2.2, 4, 1, GW - 1, 2.4, 1); 
+scatter('abandoned_childrens_carousel', 2.3, 1, 1, GW - 1, 2.6, 1); scatter('abandoned_childrens_slide', 1.6, 2, 1, GW - 1, 2.4, 1); scatter('giant_mushroom', 2.2, 4, 1, GW - 1, 2.4, 1);
 scatter('cardboard_boxes', .7, 8, 1, 16); scatter('cardboard_boxes', .7, 3, 16, GW - 1); scatter('teddy_bear', .5, 3, 1, GW - 1);
+scatter('vending_machine', 1.9, 2, 32, GW - 1); scatter('speed_limit_sign', 2.1, 3, 1, GW - 1); puddlesAt(Array.from({length: 6}, () => pick(16, 32)));
 const grass = [];
 const gt = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), gd = x.createRadialGradient(64, 64, 4, 64, 64, 62);
@@ -224,21 +236,22 @@ sound('light_ambience', 1, .5); sound('wind_ambience', 1, .25); sound('rain_ambi
 ['walking_ground', 'walking_onwater', 'sprinting', 'breathing'].forEach(n => sound(n, 1, 0));
 sound('ow_damage', 0, .22); sound('stomachgrowling', 0, .5); sound('ear_ringing_death', 0, 0); sound('light_hum_while_respawn', 0, .7);
 sound('radio_static', 1, 0); sound('eating_pills', 0, .7); sound('drinking_liquid', 0, .7); sound('chewing_softly', 0, .7); sound('picking_object_up', 0, .5);
+sound('kick_vendingmachine', 0, .8); sound('woodcrate_destroy', 0, .8); sound('medkit_use', 0, .8); sound('parkinggarage_ambience_main', 1, 0); sound('parkinggarage_ambience_secondary', 1, 0);
 sound('flashlight', 0, .6); sound('distant_doorbang', 0, .25); sound('randomkidslaughing', 0, .3); sound('randomcreak', 0, .35); sound('walking_grass', 1, 0);
 const unlock = () => { lis.context.resume(); if (started) return; started = 1; Object.values(snd).forEach(o => o.loop && o.s.play()); };
 const once = n => { const o = snd[n]; if (o) { if (o.s.isPlaying) o.s.stop(); o.s.play(); } };
 const EV = ['distant_doorbang', 'randomkidslaughing', 'randomcreak'];
-const bang = () => { if (started) once(EV[Math.floor(Math.random() * 3)]); setTimeout(bang, 45000 + Math.random() * 75000); }; setTimeout(bang, 40000);
+const bang = () => { if (started && (locked || bpOpen)) once(EV[Math.floor(Math.random() * 3)]); setTimeout(bang, 45000 + Math.random() * 75000); }; setTimeout(bang, 40000);
 
 /* ---------- player ---------- */
 const keys = {}, hint = document.getElementById('hint'), bar = document.getElementById('st'), cv = renderer.domElement;
-addEventListener('keydown', e => { if (dead) return; if (e.code == 'KeyG' || (e.code == 'Escape' && bpOpen)) { e.preventDefault(); toggleBp(); return; } if (bpOpen) return; keys[e.code] = 1; if (e.code == 'KeyF' && !e.repeat) { fl = 1 - fl; once('flashlight'); } });
+addEventListener('keydown', e => { if (dead || (!locked && !bpOpen)) return; if (e.code == 'KeyG' || (e.code == 'Escape' && bpOpen)) { e.preventDefault(); toggleBp(); return; } if (bpOpen) return; keys[e.code] = 1; if (e.code == 'KeyF' && !e.repeat) { fl = 1 - fl; once('flashlight'); } });
 addEventListener('keyup', e => keys[e.code] = 0);
 let locked = 0, yaw = -Math.PI / 2, pit = 0, ty = yaw, tp = 0;
 cv.addEventListener('click', () => { cv.requestPointerLock && cv.requestPointerLock(); unlock(); });
 const pauseEl = document.getElementById('pause'); let played = 0;
 document.addEventListener('pointerlockchange', () => {
-  locked = document.pointerLockElement === cv; if (locked) played = 1; else for (const k in keys) keys[k] = 0;
+  locked = document.pointerLockElement === cv; if (locked) played = 1; if (played) lis.context[locked || bpOpen ? 'resume' : 'suspend'](); if (!locked) for (const k in keys) keys[k] = 0;
   hint.style.display = played ? 'none' : ''; pauseEl.classList.toggle('on', !!played && !locked && !bpOpen);
 });
 pauseEl.addEventListener('click', () => { cv.requestPointerLock(); unlock(); });
@@ -251,7 +264,7 @@ const hit = (x, z) => {
 };
 let px = 1.5 * C, pz = 1.5 * C, vx = 0, vz = 0, bt = 0, stam = 1, tired = 0;
 /* ---------- health, hunger, damage, death ---------- */
-let hp = 100, hunger = 100, hungerT = 0, starveT = 0, growlT = 0, dmg = 0, hl = 0, dead = 0, deadAt = 0, humAt = 0, goldT = 0, bpOpen = 0;
+let hp = 100, hunger = 100, hungerT = 0, starveT = 0, growlT = 0, dmg = 0, hl = 0, dead = 0, deadAt = 0, humAt = 0, goldT = 0, bpOpen = 0, slipT = 0, lockT = 0;
 const hpEl = document.getElementById('health'), hgEl = document.getElementById('hunger');
 const mkDiv = css => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;pointer-events:none;' + css; document.body.appendChild(d); return d; };
 const fxR = mkDiv('z-index:5;opacity:0;background:radial-gradient(ellipse at center,rgba(90,0,0,.15) 25%,rgba(160,0,0,.9) 100%)');
@@ -285,6 +298,12 @@ const IT = {
   water: {n: 'Almond Water', m: 'almond_water', s: .35, d: "Victoria's Kitchen's Almond Water is an abundant source of hydration!", use: () => { ply('drinking_liquid', .7); hunger = up(hunger + rr(20, 40)); heal(10); }},
   ration: {n: 'Royal Ration', m: 'royal_ration', s: .25, d: "All royal rations measure at exactly 9cm in length, 6cm in width, and 3cm in thickness; big enough to fit in one's palm. If you like gelatin, there's no doubt you will like this too.", use: () => { ply('chewing_softly', .7); stam *= .5; hunger = up(hunger + rr(40, 50)); heal(25); }}
 };
+Object.assign(IT, {
+  fish: {n: 'Canned Salmon', m: 'canned_fish', s: .25, d: "Nothing as good as Argonaut's Alaskan Salmon!", use: () => { ply('chewing_softly', .7); hunger = up(hunger + 50); }},
+  medkit: {n: 'Wooden Medkit', m: 'medkit', s: .35, d: 'Contains all essential supplies. Adaptable for any type of injury.', use: () => { if (hp >= 100) return false; ply('medkit_use', .8); heal(100); lockT = 4; stam = 0; tired = 1; }},
+  milk: {n: "Lucky O' Milk", m: 'lucky_o_milk', s: .35, d: 'A soy-based drink often treated as a nut-free alternative to almond water. One would say this is a LUCKY find..', use: () => { ply('drinking_liquid', .7); hunger = up(hunger + rr(5, 15)); heal(rr(60, 70)); }},
+  engine: {n: 'Car Engine', m: 'car_engine', s: .7, nopick: 1}, toybox: {n: 'Toy Box', m: 'box_of_toys', s: .6, nopick: 1}
+});
 const Mc = {}, getM = id => Mc[id] || (Mc[id] = load(IT[id].m).then(o => o && fit(o, 0, 1.6)));
 const world = [], inv = [{id: 'flashlight', c: 1}, null, null, null, null, null, null];
 let sel = 0, cdUntil = 0, drag = 0, pr = 0, fullUntil = 0;
@@ -298,9 +317,12 @@ const anchor = (p, x, z) => {
   if (p == 'rusty_filing_cabinet' && k - 1 == letterPick) put('letter', x + .5, z, 0);
   if (p == 'giant_mushroom' && rnd() < .8 * (x >= 16 * C && x < 32 * C ? 1 / 3 : 1)) put('pain', x + 1.2, z, 0);
   if (p.startsWith('abandoned') && rnd() < .25) put('pills', x + 1, z, 0);
+  if (p == 'vending_machine') acts.push(mkVend(x, z));
+  if (p == 'destroyed_car_single') put('medkit', x + 2.4, z, 0);
+  if (p == 'cardboard_boxes' && rnd() < .25) put('fish', x + .8, z, 0);
   if ((p == 'simple_bunk_bed' || p == 'armchair') && x < 16 * C && rnd() < .25) put('water', x, z, p == 'armchair' ? .5 : .9);
 };
-const WT = {pain: .25, water: 1, ration: 1 / 3, pills: 1 / 4, vhs: 1 / 2};
+const WT = {medkit: 1 / 6, pain: .25, water: 1, ration: 1 / 3, pills: 1 / 4, vhs: 1 / 2};
 const wt = (i, x) => WT[i] * (i == 'pain' && x >= 16 * C && x < 32 * C ? 1 / 3 : 1);
 for (let k = 0; k < 16; k++) {
   let x, z, t = 0; do { [x, z] = pick(1, GW - 1); } while (pts.some(q => Math.hypot(q[0] - x, q[1] - z) < 1.5) && ++t < 20);
@@ -352,7 +374,7 @@ function show(soft) {
 }
 useB.onclick = () => {
   const it = inv[sel], I = it && IT[it.id], now = performance.now(); if (!I || I.nouse || dead || (!I.free && now < cdUntil)) return;
-  if (!I.free) cdUntil = now + 7000; I.use(); if (!I.keep && --it.c <= 0) inv[sel] = null; show(1);
+  if (I.use() === false) return; if (!I.free) cdUntil = now + 7000; if (!I.keep && --it.c <= 0) inv[sel] = null; show(1);
 };
 dropB.onclick = () => {
   const it = inv[sel]; if (!it || IT[it.id].nodrop) return; put(it.id, px - Math.sin(yaw) * .9, pz - Math.cos(yaw) * .9, 1.3, 1);
@@ -360,16 +382,49 @@ dropB.onclick = () => {
 };
 function openBp() { if (bpOpen || dead) return; bpOpen = 1; document.exitPointerLock && document.exitPointerLock(); for (const k in keys) keys[k] = 0; if (!inv[sel]) sel = Math.max(0, inv.findIndex(x => x)); show(); bp.classList.add('on'); }
 function closeBp() { bpOpen = 0; bp.classList.remove('on'); paper.classList.remove('on'); cv.requestPointerLock && cv.requestPointerLock(); }
-function toggleBp() { bpOpen ? closeBp() : openBp(); }
+function toggleBp() { bpOpen ? closeBp() : locked && openBp(); }
 function pickUp(w) {
   let i = inv.findIndex(x => x && x.id == w.id); if (i < 0) i = inv.indexOf(null); if (i < 0) { fullUntil = performance.now() + 3000; return; }
   if (inv[i]) inv[i].c++; else inv[i] = {id: w.id, c: 1};
   scene.remove(w.c); world.splice(world.indexOf(w), 1); ply('picking_object_up', .5); sel = i; openBp(); show();
 }
+const acts = [], crates = [{c: null, next: 0}, {c: null, next: 0}], debris = [], CM = load('wooden_supply_crate').then(o => o && fit(o, .8));
+let crateLights = [];
+const mkVend = (x, z) => { const k = {uses: 0, cd: 0}; return {act: 1, c: {position: {x, z}}, label: () => k.uses >= 3 ? 'Vending machine broken' : performance.now() < k.cd ? `Vending machine (${Math.ceil((k.cd - performance.now()) / 1000)}s)` : 'Kick the vending machine', ready: () => k.uses < 3 && performance.now() >= k.cd, go: () => {
+  k.uses++; k.cd = performance.now() + 15000; ply('kick_vendingmachine', .8);
+  const d = Math.hypot(px - x, pz - z) || 1, fx_ = x + (px - x) / d * .9, fz = z + (pz - z) / d * .9, r = rnd();
+  if (r < .15) put('water', fx_, fz, 1.2, 1); else if (r < .35) put('milk', fx_, fz, 1.2, 1);
+}}; };
+function garageReady(A) {
+  puddlesAt(Array.from({length: 3}, () => spot(A)).filter(Boolean).map(q => [q[0], q[1]]));
+  prop('cardboard_boxes', .7, 3, A); crateLights = fx.filter(v => v.f && v.x > A.x0 && v.x < A.x1 && v.z > A.z0);
+}
+const inView = q => { const v = new THREE.Vector3(q.x, 1, q.z).project(camera); return v.z < 1 && Math.abs(v.x) < 1.2 && Math.abs(v.y) < 1.2 && Math.hypot(q.x - px, q.z - pz) < 30; };
+function shatter(k) {
+  const q = k.c.position.clone(); scene.remove(k.c); acts.splice(acts.indexOf(k.act), 1); k.c = null; k.shake = 0; k.next = performance.now() + 300000;
+  for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(.2, .08, .35), new THREE.MeshStandardMaterial({color: 0x7a5a32, roughness: 1})); m.position.set(q.x, .5, q.z); m.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3); scene.add(m); debris.push({m, v: new THREE.Vector3((Math.random() - .5) * 3, 2 + Math.random() * 2, (Math.random() - .5) * 3), life: 2}); }
+  const r = rnd() * 100; put(r < 5 ? 'pills' : r < 35 ? 'engine' : r < 60 ? 'toybox' : r < 75 ? 'fish' : r < 90 ? 'milk' : 'water', q.x, q.z, .6, 1);
+}
+function crateTick(dt, T) {
+  debris.forEach(d => { d.v.y -= 9.8 * dt; d.m.position.addScaledVector(d.v, dt); if (d.m.position.y < .09) { d.m.position.y = .09; d.v.set(0, 0, 0); } d.life -= dt; if (d.life <= 0) { scene.remove(d.m); debris.splice(debris.indexOf(d), 1); } });
+  if (!crateLights.length || dead) return;
+  const now = performance.now();
+  crates.forEach(k => {
+    if (!k.c) {
+      if (k.busy || now < k.next) return; k.busy = 1;
+      CM.then(w => { k.busy = 0; if (!w) return; const l = crateLights[Math.floor(rnd() * crateLights.length)]; k.c = w.clone(); k.c.position.set(l.x, 0, l.z); shade(k.c); scene.add(k.c); k.t = now;
+        k.act = {act: 1, c: k.c, label: () => 'Break crate', ready: () => !k.shake, go: () => { k.shake = .45; ply('woodcrate_destroy', .8); }}; acts.push(k.act); });
+      return;
+    }
+    if (k.shake) { k.shake -= dt; k.c.rotation.z = Math.sin(T * 70) * .1; if (k.shake <= 0) shatter(k); return; }
+    if (now - k.t > 2500 && !inView(k.c.position)) { k.t = now; const o = crateLights.filter(l => Math.hypot(l.x - k.c.position.x, l.z - k.c.position.z) < 18 && !inView(l)); if (o.length) { const l = o[Math.floor(Math.random() * o.length)]; k.c.position.set(l.x, 0, l.z); } }
+  });
+}
 bar.style.transition = 'background-color 1.2s,width .1s';
 const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
 (function tick() {
   requestAnimationFrame(tick);
+  if (played && !locked && !bpOpen && !dead) { clk.getDelta(); return; }
   const dt = Math.min(clk.getDelta(), .05), T = clk.elapsedTime, k9 = 1 - Math.exp(-dt * 9);
   yaw += (ty - yaw) * k9; pit += (tp - pit) * k9;
   const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), r = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
@@ -385,20 +440,21 @@ const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
   const bob = Math.sin(bt) * (spr ? .075 : .04) * ma + Math.sin(T * 1.3) * .008;
   camera.position.set(px, 1.65 + bob, pz);
   const sk = Math.max(0, (50 - hp) / 50) * .016 + dmg * .03, jr = () => (Math.random() - .5) * sk;
-  camera.rotation.set(pit + Math.sin(T * .8) * .003 + jr(), yaw + jr(), Math.cos(bt * .5) * .006 * ma + jr() * 1.5);
+  camera.rotation.set(pit + Math.sin(T * .8) * .003 + jr() + slipT * .15, yaw + jr(), Math.cos(bt * .5) * .006 * ma + jr() * 1.5 + slipT * Math.sin(slipT * 12) * .25);
   camera.fov = lerp(camera.fov, spr ? 80 : 70, k9); camera.updateProjectionMatrix();
-  if (goldT > 0) { goldT -= dt; stam = 1; tired = 0; }
+  if (lockT > 0) { lockT -= dt; stam = 0; tired = 1; if (lockT <= 0) { stam = .25; tired = 0; } } else if (goldT > 0) { goldT -= dt; stam = 1; tired = 0; }
   bar.style.backgroundColor = goldT > 0 ? 'rgba(255,200,60,.95)' : '';
   bar.style.width = stam * 100 + '%';
   if (humAt && snd.light_hum_while_respawn) snd.light_hum_while_respawn.s.setVolume(Math.min(.7, (performance.now() - humAt) / 6000 * .7));
   let nw = null, nd = 1.9;
   world.forEach(w => {
     if (w.vy !== undefined) { w.vy -= 9.8 * dt; w.c.position.y += w.vy * dt; if (w.c.position.y <= 0) { w.c.position.y = 0; w.vy = Math.abs(w.vy) > 1.2 ? -w.vy * .35 : undefined; } }
-    const dd = Math.hypot(w.c.position.x - px, w.c.position.z - pz); if (dd < nd) { nd = dd; nw = w; }
+    const dd = Math.hypot(w.c.position.x - px, w.c.position.z - pz); if (dd < nd && !IT[w.id].nopick) { nd = dd; nw = w; }
   });
-  if (nw && !bpOpen && !dead && keys.KeyR && performance.now() >= fullUntil) pr = Math.min(1, pr + dt / 3); else pr = Math.max(0, pr - dt * 2);
-  pp.style.display = nw && !bpOpen && !dead ? 'flex' : 'none'; if (nw) { ppn.textContent = performance.now() < fullUntil ? 'Backpack full' : IT[nw.id].n; pp.style.setProperty('--p', pr * 100); }
-  if (pr >= 1) { pr = 0; pickUp(nw); }
+  acts.forEach(a => { const dd = Math.hypot(a.c.position.x - px, a.c.position.z - pz); if (dd < nd) { nd = dd; nw = a; } });
+  if (nw && !bpOpen && !dead && keys.KeyR && performance.now() >= fullUntil && (!nw.act || nw.ready())) pr = Math.min(1, pr + dt / 3); else pr = Math.max(0, pr - dt * 2);
+  pp.style.display = nw && !bpOpen && !dead ? 'flex' : 'none'; if (nw) { ppn.textContent = nw.act ? nw.label() : performance.now() < fullUntil ? 'Backpack full' : IT[nw.id].n; pp.style.setProperty('--p', pr * 100); }
+  if (pr >= 1) { pr = 0; nw.act ? nw.go() : pickUp(nw); }
   const rw = world.find(w => w.id == 'radio'), rd = rw ? Math.hypot(rw.c.position.x - px, rw.c.position.z - pz) : 99;
   if (snd.radio_static) snd.radio_static.s.setVolume(lerp(snd.radio_static.s.getVolume(), rd < 7 ? .5 * (1 - rd / 7) : 0, 1 - Math.exp(-dt * 4)));
   if (bpOpen) { if (!drag) vr.rotation.y += dt * .6; r2.render(scene2, cam2); const it = inv[sel], cdl = Math.ceil((cdUntil - performance.now()) / 1000); useB.textContent = it && cdl > 0 && !IT[it.id].free ? `Use (${cdl}s)` : 'Use'; }
@@ -410,11 +466,14 @@ const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
   const sh = Math.max(0, (50 - hp) / 50), pulse = .5 + .5 * Math.sin(T * (3 + 5 * sh));
   dmg = Math.max(0, dmg - dt * 2); hl = Math.max(0, hl - dt * 1.2);
   fxR.style.opacity = Math.min(1, sh * (.55 + .35 * pulse) + dmg * .7); fxG.style.opacity = hl * .55;
+  slipT = Math.max(0, slipT - dt * 1.5); crateTick(dt, T);
   hpEl.style.setProperty('--v', hp); hgEl.style.setProperty('--v', hunger);
 
-  const water_ = px > PR.x0 * C && px < (PR.x0 + PR.w) * C && pz > PR.y0 * C && pz < (PR.y0 + PR.h) * C;
+  const onPud = pud.some(q => Math.hypot(px - q[0], pz - q[1]) < .9), inG = annexes.length > 0 && px > annexes[0].x0 && px < annexes[0].x1 && pz > annexes[0].z0;
+  if (onPud && spr && lockT <= 0 && !dead) { slipT = 1; lockT = 8; stam = 0; tired = 1; }
+  const water_ = onPud || px > PR.x0 * C && px < (PR.x0 + PR.w) * C && pz > PR.y0 * C && pz < (PR.y0 + PR.h) * C;
   const gr = !water_ && grass.some(p => Math.hypot(px - p[0], pz - p[1]) < 1.8);
-  const want = {light_ambience: px < ZR[0][1] * C ? 1.6 : .3, walking_grass: gr && !spr ? .8 * ma : 0, walking_ground: !water_ && !spr && !gr ? .8 * ma : 0, sprinting: !water_ && spr ? .9 : 0, walking_onwater: water_ ? (spr ? 1 : .8) * ma : 0, breathing: spr ? .8 : stam < .35 ? .45 : 0, rain_ambience: water_ ? .35 : .18};
+  const want = {parkinggarage_ambience_main: inG ? .7 : 0, parkinggarage_ambience_secondary: inG ? .05 : 0, light_ambience: inG ? .05 : px < ZR[0][1] * C ? 1.6 : .3, walking_grass: gr && !spr ? .8 * ma : 0, walking_ground: !water_ && !spr && !gr ? .8 * ma : 0, sprinting: !water_ && spr ? .9 : 0, walking_onwater: water_ ? (spr ? 1 : .8) * ma : 0, breathing: spr ? .8 : stam < .35 ? .45 : 0, rain_ambience: water_ ? .35 : .18};
   for (const n in want) if (snd[n]) snd[n].s.setVolume(lerp(snd[n].s.getVolume(), want[n], 1 - Math.exp(-dt * 5)));
 
   const d = Math.max(0, ...dk.map(p => 1 - Math.hypot(p[0] - px, p[1] - pz) / 7));
