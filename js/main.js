@@ -98,7 +98,7 @@ Z.forEach((z, i) => {
   im.castShadow = im.receiveShadow = true; scene.add(im);
 });
 const void_ = new THREE.Mesh(new THREE.PlaneGeometry(500, 250 + GH * C), new THREE.MeshStandardMaterial({color: 0x2a2918, roughness: 1}));
-void_.rotation.x = -Math.PI / 2; void_.position.set(0, -.03, (GH * C - 250) / 2); // dark floor stops at the maze's south wall, so nothing sits under the parking lot scene.add(void_);
+void_.rotation.x = -Math.PI / 2; void_.position.set(0, -.03, (GH * C - 250) / 2); scene.add(void_); // dark floor stops at the maze's south wall (none under the parking lot)
 const nm = (() => {
   const N = 128, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), d = x.createImageData(N, N);
   const h = (i, j) => { const u = i / N * 6.283, v = j / N * 6.283; return Math.sin(u * 3 + Math.sin(v * 2)) * .5 + Math.sin(v * 4 + u) * .3 + Math.sin((u + v) * 5) * .2; };
@@ -144,8 +144,9 @@ function fit(o, h, mx) {
 }
 const shade = w => w.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
 const boxes = [];
-const GSHIFT = {x: 4.55, z: -.15}; // nudge the parking lot: x moves it sideways, z moves it toward/away from the maze
-const annexes = [], rc = new THREE.Raycaster(); rc.firstHitOnly = true;
+const concreteMat = await load('concrete_material').then(o => { let m = null; o && o.traverse(q => { if (q.isMesh && !m) m = q.material; }); m = m || new THREE.MeshStandardMaterial({color: 0x8d8b82, roughness: .95}); m.side = THREE.DoubleSide; return m; });
+const GSHIFT = {x: 4.55, z: -.15, y: -2.52}; // nudge the parking lot: x = sideways, z = toward/away from the maze, y = up/down
+let gPan = null; const annexes = [], rc = new THREE.Raycaster(); rc.firstHitOnly = true;
 const gHit = (x, z) => {
   const dx = x - px, dz = z - pz, d = Math.hypot(dx, dz); if (d < 1e-4) return 0;
   for (const A of annexes) {
@@ -154,8 +155,9 @@ const gHit = (x, z) => {
   }
   return 0;
 };
-const gy = (A, x, z) => { rc.set(new THREE.Vector3(x, 2.6, z), new THREE.Vector3(0, -1, 0)); const h = rc.intersectObjects(A.meshes, false)[0]; return h ? h.point.y : null; };
-const spot = A => { for (let t = 0; t < 40; t++) { const x = A.x0 + 2 + rnd() * (A.x1 - A.x0 - 4), z = A.z0 + 2 + rnd() * (A.z1 - A.z0 - 4), y = gy(A, x, z); if (y !== null && Math.abs(y) < .3) return [x, z, y]; } };
+const gAt = (x, z) => { const G = annexes[0]; return G && x > G.x0 && x < G.x1 && z > G.z0 && z < G.z1 ? (G.fy || 0) : 0; }, gy0 = () => (annexes[0] && annexes[0].fy) || 0;
+const gy = (A, x, z, oy = 2.6) => { rc.set(new THREE.Vector3(x, oy, z), new THREE.Vector3(0, -1, 0)); const h = rc.intersectObjects(A.meshes, false)[0]; return h ? h.point.y : null; };
+const spot = A => { for (let t = 0; t < 40; t++) { const x = A.x0 + 2 + rnd() * (A.x1 - A.x0 - 4), z = A.z0 + 2 + rnd() * (A.z1 - A.z0 - 4), y = gy(A, x, z, (A.fy || 0) + 1.4); if (y !== null && Math.abs(y - (A.fy || 0)) < .35) return [x, z, y]; } };
 const prop = (id, h, n, A) => load(id).then(o => {
   if (!o) return; const w = fit(o, h); shade(w);
   for (let k = 0; k < n; k++) { const q = spot(A); if (!q) break; const c = w.clone(); c.position.set(q[0], q[2], q[1]); c.rotation.y = rnd() * 6.28; scene.add(c); pts.push([q[0], q[1]]); }
@@ -163,24 +165,35 @@ const prop = (id, h, n, A) => load(id).then(o => {
 ['parking_garage_template_1'].forEach((p, n) => load(p).then(o => {
   if (!o) return;
   const w = fit(o, 5.5), s = w.userData.size, dx = (DOORS[n] + .5) * C, z0 = GH * C, A = {x0: dx - s.x / 2, x1: dx + s.x / 2, z0, z1: z0 + s.z, meshes: [], p};
-  w.position.set(dx, -2.52, z0 + s.z / 2); scene.add(w); w.updateMatrixWorld(true);
+  w.position.set(dx, 0, z0 + s.z / 2); scene.add(w); w.updateMatrixWorld(true);
   w.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = false; [].concat(m.material).forEach(q => q.side = THREE.DoubleSide); A.meshes.push(m); } });
   A.meshes.forEach(m => m.geometry.computeBoundsTree && m.geometry.computeBoundsTree());
   let rot = 0, bestRun = [], bestRot = 0;
   const openRun = () => { const b = new THREE.Box3().setFromObject(w), r = []; for (let x = b.min.x + 1; x < b.max.x - 1; x += .5) { rc.set(new THREE.Vector3(x, 1, z0 - .3), new THREE.Vector3(0, 0, 1)); rc.far = 2.5; if (!rc.intersectObjects(A.meshes, false).length) r.push(x); } rc.far = Infinity; let best = [], run = [r[0]]; for (let i = 1; i <= r.length; i++) { if (i < r.length && r[i] - r[i - 1] < .6) run.push(r[i]); else { if (run.length > best.length) best = run; run = [r[i]]; } } return best; };
-  const setPos = () => { w.rotation.y = rot; w.position.set(0, 0, 0); w.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(w); w.position.set(dx - (b.min.x + b.max.x) / 2, -b.min.y - 2.52, z0 - b.min.z); w.updateMatrixWorld(true); };
+  const setPos = () => { w.rotation.y = rot; w.position.set(0, 0, 0); w.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(w); w.position.set(dx - (b.min.x + b.max.x) / 2, -b.min.y, z0 - b.min.z); w.updateMatrixWorld(true); };
   for (let k = 0; k < 4; k++) { rot = k * Math.PI / 2; setPos(); const r = openRun(); if (r.length > bestRun.length) { bestRun = r; bestRot = rot; } } // turn the garage so an opening faces the maze
   rot = bestRot; setPos();
   if (bestRun.length) { w.position.x += dx - (bestRun[0] + bestRun[bestRun.length - 1]) / 2; w.updateMatrixWorld(true); }
-  w.position.x += GSHIFT.x; w.position.z += GSHIFT.z; w.updateMatrixWorld(true);
+  w.position.x += GSHIFT.x; w.position.z += GSHIFT.z; w.position.y += GSHIFT.y; w.updateMatrixWorld(true);
   const bb = new THREE.Box3().setFromObject(w); A.x0 = bb.min.x; A.x1 = bb.max.x; A.z0 = bb.min.z; A.z1 = bb.max.z; // garage floor sits at ground level
   A.meshes.forEach(m => { const b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3()); if (sz.y > 1.5 && Math.min(sz.x, sz.z) < 2.5 && Math.max(sz.x, sz.z) < 40) boxes.push(b); else if (sz.y < .5 && Math.max(sz.x, sz.z) < 3 && b.min.y > 2 && rnd() < .5) m.visible = false; });
   const wall = (a, b, c, d) => boxes.push(new THREE.Box3(new THREE.Vector3(a, 0, b), new THREE.Vector3(c, 3, d)));
   wall(A.x0 - .5, z0, A.x0, A.z1 + .5); wall(A.x1, z0, A.x1 + .5, A.z1 + .5); wall(A.x0, A.z1, A.x1, A.z1 + .5);
   wall(A.x0, z0 - .5, DOORS[n] * C, z0); wall((DOORS[n] + 1) * C, z0 - .5, A.x1, z0);
+  { const fs = []; for (let i = 0; i < 12; i++) { const y = gy(A, dx + (i % 3 - 1), z0 + 3 + (i / 3 | 0) * 1.2, 1.2); if (y !== null && y < 1.2) fs.push(y); } fs.sort((a, b) => a - b); A.fy = fs.length ? fs[fs.length >> 1] : 0; } // real floor height inside the lot
+  { const zi = Math.max(0, ZR.findIndex(r => DOORS[n] >= r[0] && DOORS[n] < r[1])), len = 3.4, wg = new THREE.Mesh(new THREE.BoxGeometry(3.4, .12, Math.hypot(len, A.fy)), mk(Z[zi].fl, 3, 3, .9));
+    wg.rotation.x = Math.atan2(-A.fy, len); wg.position.set(dx, A.fy / 2 - .06, z0 - .2 + len / 2); wg.receiveShadow = true; scene.add(wg); wg.updateMatrixWorld(true); A.meshes.push(wg); } // ramp that fills the gap, same texture as the maze floor
   annexes.push(A);
+  A.meshes.slice().forEach(m => { // cover the model's red doors with concrete panels
+    const b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3()), t = Math.min(sz.x, sz.z), wd = Math.max(sz.x, sz.z);
+    if (m.visible && sz.y > 1.6 && sz.y < 3.4 && t < .35 && wd > .7 && wd < 3.2 && b.min.y < A.fy + .6) {
+      m.visible = false; const flip = sz.x < sz.z, cover = new THREE.Mesh(new THREE.BoxGeometry(flip ? Math.max(sz.x, .5) : sz.x + .2, sz.y + .2, flip ? sz.z + .2 : Math.max(sz.z, .5)), concreteMat);
+      cover.position.copy(b.getCenter(new THREE.Vector3())); scene.add(cover); cover.updateMatrixWorld(true); A.meshes.push(cover);
+    }
+  });
   for (let x = 4; x < s.x; x += 8) for (let z = 4; z < s.z; z += 8) if (rnd() < .5) dk.push([A.x0 + x, A.z0 + z]);
-  for (let x = 2; x < s.x; x += 8) for (let z = 2; z < s.z; z += 8) { const v = new THREE.Vector3(A.x0 + x, 2.7, A.z0 + z); if (!dkAt(v.x, v.z) && rnd() < .5) { v.f = 1; fx.push(v); } }
+  const gls = []; for (let x = 2; x < s.x; x += 8) for (let z = 2; z < s.z; z += 8) { const v = new THREE.Vector3(A.x0 + x, A.fy + 2.7, A.z0 + z); if (!dkAt(v.x, v.z) && rnd() < .5) { v.f = 1; v.g = 1; fx.push(v); gls.push(v); } }
+  gPan = mkPan(gls); // glaring flickering ceiling panels, like the rest of the map
   garageReady(A);
 }));
 load('light').then(o => {
@@ -188,9 +201,9 @@ load('light').then(o => {
   base.forEach((p, i) => { if (i % 2) return; const c = w.clone(); c.position.set(p.x, H - hh, p.z); scene.add(c); });
 });
 const pud = [], Wp = load('water_puddle').then(o => o && fit(o, .12)), Sg = load('slipper_surface_sign').then(o => o && fit(o, 1.1));
-const puddlesAt = list => Promise.all([Wp, Sg]).then(([w, sg]) => { if (!w) return; list.forEach(([x, z]) => { const c = w.clone(); c.position.set(x, .015, z); c.rotation.y = rnd() * 6.28; scene.add(c); pud.push([x, z]); if (sg && rnd() < .5) { const t = sg.clone(); t.position.set(x + 1, 0, z + .4); t.rotation.y = rnd() * 6.28; scene.add(t); } }); });
+const puddlesAt = list => Promise.all([Wp, Sg]).then(([w, sg]) => { if (!w) return; list.forEach(([x, z, y = 0]) => { const c = w.clone(); c.position.set(x, y + .015, z); c.rotation.y = rnd() * 6.28; scene.add(c); pud.push([x, z]); if (sg && rnd() < .5) { const t = sg.clone(); t.position.set(x + 1, y, z + .4); t.rotation.y = rnd() * 6.28; scene.add(t); } }); });
 const P = {};
-const pick = (a, b, room) => { let x, y, t = 0; const o8 = () => { let n = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (!g[y + j][x + i]) n++; return n; }, o4 = () => 4 - [[1, 0], [-1, 0], [0, 1], [0, -1]].reduce((a, [i, j]) => a + g[y + j][x + i], 0); do { x = a + Math.floor(rnd() * (b - a)); y = 1 + Math.floor(rnd() * (GH - 2)); } while ((g[y][x] || (x >= PR.x0 && x < PR.x0 + PR.w && y >= PR.y0 && y < PR.y0 + PR.h) || (room && [-1, 0, 1].some(i => [-1, 0, 1].some(j => g[y + j][x + i]))) || (x >= 32 && o8() < 6 && o4() != 1)) && ++t < 800); return [(x + .5) * C, (y + .5) * C]; };
+const pick = (a, b, room) => { let x, y, t = 0; const o8 = () => { let n = 0; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (!g[y + j][x + i]) n++; return n; }, o4 = () => 4 - [[1, 0], [-1, 0], [0, 1], [0, -1]].reduce((a, [i, j]) => a + g[y + j][x + i], 0); do { x = a + Math.floor(rnd() * (b - a)); y = 1 + Math.floor(rnd() * (GH - 2)); } while ((g[y][x] || (x >= PR.x0 && x < PR.x0 + PR.w && y >= PR.y0 && y < PR.y0 + PR.h) || (room && [-1, 0, 1].some(i => [-1, 0, 1].some(j => g[y + j][x + i]))) || (x >= 32 && o8() < 6 && o4() != 1) || (x < 3 && y < 3)) && ++t < 800); return [(x + .5) * C, (y + .5) * C]; };
 const scatter = (p, h, n, a, b, mx, room, at) => load(p).then(o => {
   if (!o) return; const w = fit(o, h, mx); shade(w);
   let tr = 0;
@@ -273,7 +286,7 @@ document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === cv; if (locked) played = 1; if (played) lis.context[locked || bpOpen ? 'resume' : 'suspend'](); if (!locked) for (const k in keys) keys[k] = 0;
   hint.style.display = played ? 'none' : ''; pauseEl.classList.toggle('on', !!played && !locked && !bpOpen);
 });
-pauseEl.addEventListener('click', () => { cv.requestPointerLock(); unlock(); });
+pauseEl.addEventListener('click', () => { cv.requestPointerLock(); }); // sound only resumes once the lock really succeeds
 addEventListener('mousemove', e => { if (!locked) return; ty -= e.movementX * .0011; tp = Math.max(-1.3, Math.min(1.3, tp - e.movementY * .0011)); });
 const R = .3;
 const hit = (x, z) => {
@@ -343,7 +356,7 @@ const anchor = (p, x, z) => {
 };
 const WT = {medkit: 1 / 6, pain: .25, water: 1, ration: 1 / 3, pills: 1 / 4, vhs: 1 / 2};
 const wt = (i, x) => WT[i] * (i == 'pain' && x >= 16 * C && x < 32 * C ? 1 / 3 : 1);
-for (let k = 0; k < 16; k++) {
+for (let k = 0; k < 5; k++) { // random-spawn items: ~3x fewer than before
   let x, z, t = 0; do { [x, z] = pick(1, GW - 1); } while (pts.some(q => Math.hypot(q[0] - x, q[1] - z) < 1.5) && ++t < 20);
   const ok = Object.keys(WT).filter(i => i != 'water' || x < 16 * C); let r = rnd() * ok.reduce((a, i) => a + wt(i, x), 0);
   for (const i of ok) if ((r -= wt(i, x)) <= 0) { put(i, x + rnd() - .5, z + rnd() - .5, 0); break; }
@@ -396,7 +409,7 @@ useB.onclick = () => {
   if (I.use() === false) return; if (!I.free) cdUntil = now + 7000; if (!I.keep && --it.c <= 0) inv[sel] = null; show(1);
 };
 dropB.onclick = () => {
-  const it = inv[sel]; if (!it || IT[it.id].nodrop) return; put(it.id, px - Math.sin(yaw) * .9, pz - Math.cos(yaw) * .9, 1.3, 1);
+  const it = inv[sel]; if (!it || IT[it.id].nodrop) return; put(it.id, px - Math.sin(yaw) * .9, pz - Math.cos(yaw) * .9, py + 1.3, 1);
   if (--it.c <= 0) inv[sel] = null; show(1);
 };
 function openBp() { if (bpOpen || dead) return; bpOpen = 1; document.exitPointerLock && document.exitPointerLock(); for (const k in keys) keys[k] = 0; if (!inv[sel]) sel = Math.max(0, inv.findIndex(x => x)); show(); bp.classList.add('on'); }
@@ -415,7 +428,7 @@ const mkVend = (x, z) => { const k = {uses: 0, cd: 0}; return {act: 1, c: {posit
   if (r < .15) put('water', fx_, fz, 1.2, 1); else if (r < .35) put('milk', fx_, fz, 1.2, 1);
 }}; };
 function garageReady(A) {
-  puddlesAt(Array.from({length: 3}, () => spot(A)).filter(Boolean).map(q => [q[0], q[1]]));
+  puddlesAt(Array.from({length: 3}, () => spot(A)).filter(Boolean).map(q => [q[0], q[1], q[2]]));
   prop('cardboard_boxes', .7, 3, A); crateLights = fx.filter(v => v.f && v.x > A.x0 && v.x < A.x1 && v.z > A.z0);
 }
 const inView = q => { const v = new THREE.Vector3(q.x, 1, q.z).project(camera); return v.z < 1 && Math.abs(v.x) < 1.2 && Math.abs(v.y) < 1.2 && Math.hypot(q.x - px, q.z - pz) < 30; };
@@ -423,7 +436,7 @@ function shatter(k) {
   const q = k.c.position.clone(); scene.remove(k.c); acts.splice(acts.indexOf(k.act), 1); k.c = null; k.shake = 0; k.next = performance.now() + 300000;
   for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(.2, .08, .35), new THREE.MeshStandardMaterial({color: 0x7a5a32, roughness: 1})); m.position.set(q.x, .5, q.z); m.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3); scene.add(m); debris.push({m, v: new THREE.Vector3((Math.random() - .5) * 3, 2 + Math.random() * 2, (Math.random() - .5) * 3), life: 2}); }
   const r = rnd() * 100; let ox = q.x, oz = q.z; for (let t = 0; t < 8; t++) { const a = rnd() * 6.28, d = 1 + rnd() * 1.6; ox = q.x + Math.cos(a) * d; oz = q.z + Math.sin(a) * d; if (!hit(ox, oz)) break; }
-  put(r < 5 ? 'pills' : r < 35 ? 'engine' : r < 60 ? 'toybox' : r < 75 ? 'fish' : r < 90 ? 'milk' : 'water', ox, oz, .6, 1);
+  put(r < 5 ? 'pills' : r < 35 ? 'engine' : r < 60 ? 'toybox' : r < 75 ? 'fish' : r < 90 ? 'milk' : 'water', ox, oz, q.y + .6, 1);
 }
 function crateTick(dt, T) {
   debris.forEach(d => { d.v.y -= 9.8 * dt; d.m.position.addScaledVector(d.v, dt); if (d.m.position.y < .09) { d.m.position.y = .09; d.v.set(0, 0, 0); } d.life -= dt; if (d.life <= 0) { scene.remove(d.m); debris.splice(debris.indexOf(d), 1); } });
@@ -432,12 +445,12 @@ function crateTick(dt, T) {
   crates.forEach(k => {
     if (!k.c) {
       if (k.busy || now < k.next) return; k.busy = 1;
-      CM.then(w => { k.busy = 0; if (!w) return; const l = crateLights[Math.floor(rnd() * crateLights.length)]; k.c = w.clone(); k.c.position.set(l.x, 0, l.z); shade(k.c); scene.add(k.c); k.t = now;
+      CM.then(w => { k.busy = 0; if (!w) return; const l = crateLights[Math.floor(rnd() * crateLights.length)]; k.c = w.clone(); k.c.position.set(l.x, gy0(), l.z); shade(k.c); scene.add(k.c); k.t = now;
         k.act = {act: 1, c: k.c, label: () => 'Break crate', ready: () => !k.shake, go: () => { k.shake = .45; ply('woodcrate_destroy', .8); }}; acts.push(k.act); });
       return;
     }
     if (k.shake) { k.shake -= dt; k.c.rotation.z = Math.sin(T * 70) * .1; if (k.shake <= 0) shatter(k); return; }
-    if (now - k.t > 2500 && !inView(k.c.position)) { k.t = now; const o = crateLights.filter(l => Math.hypot(l.x - k.c.position.x, l.z - k.c.position.z) < 18 && !inView(l)); if (o.length) { const l = o[Math.floor(Math.random() * o.length)]; k.c.position.set(l.x, 0, l.z); } }
+    if (now - k.t > 2500 && !inView(k.c.position)) { k.t = now; const o = crateLights.filter(l => Math.hypot(l.x - k.c.position.x, l.z - k.c.position.z) < 18 && !inView(l)); if (o.length) { const l = o[Math.floor(Math.random() * o.length)]; k.c.position.set(l.x, gy0(), l.z); } }
   });
 }
 bar.style.transition = 'background-color 1.2s,width .1s';
@@ -471,7 +484,7 @@ const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
   if (humAt && snd.light_hum_while_respawn) snd.light_hum_while_respawn.s.setVolume(Math.min(.7, (performance.now() - humAt) / 6000 * .7));
   let nw = null, nd = 1.9;
   world.forEach(w => {
-    if (w.vy !== undefined) { w.vy -= 9.8 * dt; w.c.position.y += w.vy * dt; if (w.c.position.y <= 0) { w.c.position.y = 0; w.vy = Math.abs(w.vy) > 1.2 ? -w.vy * .35 : undefined; } }
+    if (w.vy !== undefined) { w.vy -= 9.8 * dt; w.c.position.y += w.vy * dt; const gnd = gAt(w.c.position.x, w.c.position.z); if (w.c.position.y <= gnd) { w.c.position.y = gnd; w.vy = Math.abs(w.vy) > 1.2 ? -w.vy * .35 : undefined; } }
     const dd = Math.hypot(w.c.position.x - px, w.c.position.z - pz); if (dd < nd && !IT[w.id].nopick) { nd = dd; nw = w; }
   });
   acts.forEach(a => { const dd = Math.hypot(a.c.position.x - px, a.c.position.z - pz); if (dd < nd) { nd = dd; nw = a; } });
@@ -501,12 +514,12 @@ const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
 
   const d = Math.max(0, ...dk.map(p => 1 - Math.hypot(p[0] - px, p[1] - pz) / 7));
   hemi.intensity = lerp(.85, .02, d); fogc.set(0x9a9868).lerp(dkc, d); scene.fog.color.copy(fogc); scene.background.copy(fogc);
-  const fv = Math.random() < .07 ? Math.random() * .15 : 1; panF.material.emissiveIntensity = 2.2 * fv;
+  const fv = Math.random() < .07 ? Math.random() * .15 : 1; panF.material.emissiveIntensity = 2.2 * fv; if (gPan) gPan.material.emissiveIntensity = 2.2 * fv;
   nm.offset.set(T * .012, T * .008);
   slk = lerp(slk, px >= ZR[1][0] * C && px < ZR[1][1] * C ? .4 : 1, k9);
   sl.intensity = fl ? 60 * slk * (Math.random() < .004 ? .2 : 1) : 0;
   const near = fx.slice().sort((a, b) => a.distanceToSquared(camera.position) - b.distanceToSquared(camera.position));
-  pl.forEach((p, i) => { if (!near[i]) return; p.position.copy(near[i]).y -= .3; p.intensity = 20 * (near[i].f ? fv : 1) * (1 - d * .95); });
+  pl.forEach((p, i) => { if (!near[i]) return; p.position.copy(near[i]).y -= .3; p.distance = near[i].g ? 26 : 16; p.intensity = (near[i].g ? 40 : 20) * (near[i].f ? fv : 1) * (1 - d * .95); });
   GR.uniforms.t.value = T % 10;
   composer.render();
 })();
