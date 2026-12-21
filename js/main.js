@@ -144,7 +144,7 @@ function fit(o, h, mx) {
 }
 const shade = w => w.traverse(m => { if (m.isMesh) m.castShadow = m.receiveShadow = true; });
 const boxes = [];
-const GSHIFT = {x: 4.8, z: -.15}; // nudge the parking lot: x moves it sideways, z moves it toward/away from the maze
+const GSHIFT = {x: 4.55, z: -.15}; // nudge the parking lot: x moves it sideways, z moves it toward/away from the maze
 const annexes = [], rc = new THREE.Raycaster(); rc.firstHitOnly = true;
 const gHit = (x, z) => {
   const dx = x - px, dz = z - pz, d = Math.hypot(dx, dz); if (d < 1e-4) return 0;
@@ -163,12 +163,12 @@ const prop = (id, h, n, A) => load(id).then(o => {
 ['parking_garage_template_1'].forEach((p, n) => load(p).then(o => {
   if (!o) return;
   const w = fit(o, 5.5), s = w.userData.size, dx = (DOORS[n] + .5) * C, z0 = GH * C, A = {x0: dx - s.x / 2, x1: dx + s.x / 2, z0, z1: z0 + s.z, meshes: [], p};
-  w.position.set(dx, -2.55, z0 + s.z / 2); scene.add(w); w.updateMatrixWorld(true);
+  w.position.set(dx, -2.52, z0 + s.z / 2); scene.add(w); w.updateMatrixWorld(true);
   w.traverse(m => { if (m.isMesh) { m.castShadow = m.receiveShadow = false; [].concat(m.material).forEach(q => q.side = THREE.DoubleSide); A.meshes.push(m); } });
   A.meshes.forEach(m => m.geometry.computeBoundsTree && m.geometry.computeBoundsTree());
   let rot = 0, bestRun = [], bestRot = 0;
   const openRun = () => { const b = new THREE.Box3().setFromObject(w), r = []; for (let x = b.min.x + 1; x < b.max.x - 1; x += .5) { rc.set(new THREE.Vector3(x, 1, z0 - .3), new THREE.Vector3(0, 0, 1)); rc.far = 2.5; if (!rc.intersectObjects(A.meshes, false).length) r.push(x); } rc.far = Infinity; let best = [], run = [r[0]]; for (let i = 1; i <= r.length; i++) { if (i < r.length && r[i] - r[i - 1] < .6) run.push(r[i]); else { if (run.length > best.length) best = run; run = [r[i]]; } } return best; };
-  const setPos = () => { w.rotation.y = rot; w.position.set(0, 0, 0); w.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(w); w.position.set(dx - (b.min.x + b.max.x) / 2, -b.min.y - 2.55, z0 - b.min.z); w.updateMatrixWorld(true); };
+  const setPos = () => { w.rotation.y = rot; w.position.set(0, 0, 0); w.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(w); w.position.set(dx - (b.min.x + b.max.x) / 2, -b.min.y - 2.52, z0 - b.min.z); w.updateMatrixWorld(true); };
   for (let k = 0; k < 4; k++) { rot = k * Math.PI / 2; setPos(); const r = openRun(); if (r.length > bestRun.length) { bestRun = r; bestRot = rot; } } // turn the garage so an opening faces the maze
   rot = bestRot; setPos();
   if (bestRun.length) { w.position.x += dx - (bestRun[0] + bestRun[bestRun.length - 1]) / 2; w.updateMatrixWorld(true); }
