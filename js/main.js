@@ -210,7 +210,7 @@ const prop = (id, h, n, A) => load(id).then(o => {
   }
   for (let x = 4; x < A.x1 - A.x0 - 2; x += 8) for (let z = 4; z < A.z1 - A.z0 - 2; z += 8) if (rnd() < .5) dk.push([A.x0 + x, A.z0 + z]);
   const gls = []; for (let x = 2; x < A.x1 - A.x0 - 2; x += 8) for (let z = 2; z < A.z1 - A.z0 - 2; z += 8) { const v = new THREE.Vector3(A.x0 + x, A.fy + 2.7, A.z0 + z); if (!dk.some(q => Math.hypot(q[0] - v.x, q[1] - v.z) < 4) && rnd() < .5) { v.f = 1; v.g = 1; fx.push(v); gls.push(v); } }
-  gPan = mkPan(gls); // glaring flickering ceiling panels, like the rest of the map
+  gPan = mkPan(gls); gPan.visible = false;// glaring flickering ceiling panels, like the rest of the map
   garageReady(A);
 }));
 load('light').then(o => {
