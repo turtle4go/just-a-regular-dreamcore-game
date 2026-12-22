@@ -452,9 +452,7 @@ const inView = q => { const v = new THREE.Vector3(q.x, 1, q.z).project(camera); 
 function shatter(k) {
   const q = k.c.position.clone(); scene.remove(k.c); acts.splice(acts.indexOf(k.act), 1); k.c = null; k.shake = 0; k.next = performance.now() + 300000;
   for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(.2, .08, .35), new THREE.MeshStandardMaterial({color: 0x7a5a32, roughness: 1})); m.position.set(q.x, .5, q.z); m.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3); scene.add(m); debris.push({m, v: new THREE.Vector3((Math.random() - .5) * 3, 2 + Math.random() * 2, (Math.random() - .5) * 3), life: 2}); }
-  for(let i=0;i<3;i++){
   const r = rnd() * 100; let ox = q.x, oz = q.z;
-  for(let t=0;t<8;t++){const a=rnd()*6.28,d=1+rnd()*1.6;ox=q.x+Math.cos(a)*d;oz=q.z+Math.sin(a)*d;if(!hit(ox,oz))break;}
   put(r<5?'pills':r<35?'engine':r<60?'toybox':r<75?'fish':r<90?'milk':'water',ox,oz,q.y+.6,1);
 }
 function crateTick(dt, T) {
