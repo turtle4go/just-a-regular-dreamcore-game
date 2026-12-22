@@ -181,29 +181,31 @@ const prop = (id, h, n, A) => load(id).then(o => {
   wall(A.x0 - .5, z0, A.x0, A.z1 + .5); wall(A.x1, z0, A.x1 + .5, A.z1 + .5); wall(A.x0, A.z1, A.x1, A.z1 + .5);
   wall(A.x0, z0 - .5, DOORS[n] * C, z0); wall((DOORS[n] + 1) * C, z0 - .5, A.x1, z0);
   { const fs = []; for (let i = 0; i < 12; i++) { const y = gy(A, dx + (i % 3 - 1), z0 + 3 + (i / 3 | 0) * 1.2, 1.2); if (y !== null && y < 1.2) fs.push(y); } fs.sort((a, b) => a - b); A.fy = fs.length ? fs[fs.length >> 1] : 0; } // real floor height inside the lot
-  { const t = .2, bottom = A.fy - .08, top = bb.max.y + .08, h = top - bottom, cy = (top + bottom) / 2, midZ = (z0 + A.z1) / 2, midX = (A.x0 + A.x1) / 2;
-    const walls = [
-      new THREE.Mesh(new THREE.BoxGeometry(t, h, A.z1 - z0 + t), concreteMat),
-      new THREE.Mesh(new THREE.BoxGeometry(t, h, A.z1 - z0 + t), concreteMat),
-      new THREE.Mesh(new THREE.BoxGeometry(A.x1 - A.x0 + t * 2, h, t), concreteMat)
-    ];
-    walls[0].position.set(A.x0 + t / 2, cy, midZ);
-    walls[1].position.set(A.x1 - t / 2, cy, midZ);
-    walls[2].position.set(midX, cy, A.z1 - t / 2);
-    walls.forEach(m => { m.castShadow = m.receiveShadow = true; scene.add(m); A.meshes.push(m); });
-  }
-  { const zi = Math.max(0, ZR.findIndex(r => DOORS[n] >= r[0] && DOORS[n] < r[1])), len = 3.4, rw = Math.max(3.4, bestRun.length * .5 + .4), wg = new THREE.Mesh(new THREE.BoxGeometry(rw, .12, Math.hypot(len, A.fy)), mk(Z[zi].fl, rw / 3.4 * 3, 3, .9));
-    wg.rotation.x = Math.atan2(-A.fy, len); wg.position.set(dx, A.fy / 2 - .06, z0 - .2 + len / 2); wg.receiveShadow = true; scene.add(wg); wg.updateMatrixWorld(true); A.meshes.push(wg); }
+  { const rw = Math.max(3.4, bestRun.length * .5 + .4), zi = Math.max(0, ZR.findIndex(r => DOORS[n] >= r[0] && DOORS[n] < r[1])), len = 3.4, wg = new THREE.Mesh(new THREE.BoxGeometry(rw, .12, Math.hypot(len, A.fy)), mk(Z[zi].fl, rw / 3.4 * 3, 3, .9));
+    wg.rotation.x = Math.atan2(-A.fy, len); wg.position.set(dx, A.fy / 2 - .06, z0 - .2 + len / 2); wg.receiveShadow = true; scene.add(wg); wg.updateMatrixWorld(true); A.meshes.push(wg); } // ramp that fills the gap, same texture as the maze floor
   annexes.push(A);
-  A.meshes.slice().forEach(m => { // cover the model's red doors with concrete panels
-    const b = new THREE.Box3().setFromObject(m), sz = b.getSize(new THREE.Vector3()), t = Math.min(sz.x, sz.z), wd = Math.max(sz.x, sz.z);
-    if (m.visible && sz.y > 1.6 && sz.y < 3.4 && t < .35 && wd > .7 && wd < 3.2 && b.min.y < A.fy + .6) {
-      m.visible = false; const flip = sz.x < sz.z, cover = new THREE.Mesh(new THREE.BoxGeometry(flip ? Math.max(sz.x, .5) : sz.x + .2, sz.y + .2, flip ? sz.z + .2 : Math.max(sz.z, .5)), concreteMat);
-      cover.position.copy(b.getCenter(new THREE.Vector3())); scene.add(cover); cover.updateMatrixWorld(true); A.meshes.push(cover);
-    }
-  });
+  { // reworked walls: one concrete panel each for left, right, back, and the entrance wall around the opening
+    const cx = (A.x0 + A.x1) / 2, cz = (A.z0 + A.z1) / 2, eye = A.fy + 1.4;
+    const cast = (x, y, z, ex, ey, ez, far = 150) => { rc.set(new THREE.Vector3(x, y, z), new THREE.Vector3(ex, ey, ez)); rc.far = far; const h = rc.intersectObjects(A.meshes, false)[0]; rc.far = Infinity; return h ? h.point : null; };
+    const med = (a, d) => a.length ? a.sort((p, q) => p - q)[a.length >> 1] : d;
+    const side = (ex, ez, k, d) => { const r = []; for (let i = 1; i < 16; i++) { const p = cast(ez ? A.x0 + (A.x1 - A.x0) * i / 16 : cx, eye, ez ? cz : A.z0 + (A.z1 - A.z0) * i / 16, ex, 0, ez); if (p) r.push(p[k]); } return med(r, d); };
+    const L = side(-1, 0, 'x', A.x0), Rt = side(1, 0, 'x', A.x1), B = side(0, 1, 'z', A.z1), F = side(0, -1, 'z', z0);
+    const top = Math.min(med([...Array(9)].map((_, i) => cast(cx + i - 4, eye, cz, 0, 1, 0)).filter(Boolean).map(p => p.y), A.fy + 3.6), A.fy + 5);
+    const slab = (x0, x1, za, zb) => {
+      if (x1 - x0 < .2 || zb - za < .2) return;
+      const h = top - A.fy + .2, m = concreteMat.clone();
+      if (m.map) { m.map = m.map.clone(); m.map.wrapS = m.map.wrapT = THREE.RepeatWrapping; m.map.repeat.set(Math.max(x1 - x0, zb - za) / 3, h / 3); m.map.needsUpdate = true; }
+      const c = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, h, zb - za), m); c.position.set((x0 + x1) / 2, A.fy - .1 + h / 2, (za + zb) / 2); scene.add(c); c.updateMatrixWorld(true); A.meshes.push(c);
+    };
+    slab(L + .03, L + .35, F, B); slab(Rt - .35, Rt - .03, F, B); slab(L, Rt, B - .35, B - .03);
+    let g0 = dx - 1.7, g1 = dx + 1.7; const open = x => !cast(x, eye, F + 2, 0, 0, -1, 2.6);
+    while (g0 > L && open(g0 - .25)) g0 -= .25;
+    while (g1 < Rt && open(g1 + .25)) g1 += .25;
+    slab(L, g0, F + .03, F + .35); slab(g1, Rt, F + .03, F + .35);
+    A.in = [L, Rt, F, B];
+  }
   for (let x = 4; x < A.x1 - A.x0 - 2; x += 8) for (let z = 4; z < A.z1 - A.z0 - 2; z += 8) if (rnd() < .5) dk.push([A.x0 + x, A.z0 + z]);
-  const gls = []; for (let x = 2; x < A.x1 - A.x0 - 2; x += 8) for (let z = 2; z < A.z1 - A.z0 - 2; z += 8) { const v = new THREE.Vector3(A.x0 + x, A.fy + 2.7, A.z0 + z); if (!dkAt(v.x, v.z) && rnd() < .5) { v.f = 1; v.g = 1; fx.push(v); gls.push(v); } }
+  const gls = []; for (let x = 2; x < A.x1 - A.x0 - 2; x += 8) for (let z = 2; z < A.z1 - A.z0 - 2; z += 8) { const v = new THREE.Vector3(A.x0 + x, A.fy + 2.7, A.z0 + z); if (!dk.some(q => Math.hypot(q[0] - v.x, q[1] - v.z) < 4) && rnd() < .5) { v.f = 1; v.g = 1; fx.push(v); gls.push(v); } }
   gPan = mkPan(gls); // glaring flickering ceiling panels, like the rest of the map
   garageReady(A);
 }));
@@ -440,7 +442,7 @@ const mkVend = (x, z) => { const k = {uses: 0, cd: 0}; return {act: 1, c: {posit
 }}; };
 function garageReady(A) {
   puddlesAt(Array.from({length: 3}, () => spot(A)).filter(Boolean).map(q => [q[0], q[1], q[2]]));
-  prop('cardboard_boxes', .7, 3, A); crateLights = Array.from({length: 30}, () => ({x: A.x0 + 2 + rnd() * (A.x1 - A.x0 - 4), z: A.z0 + 2 + rnd() * (A.z1 - A.z0 - 4)}));
+  prop('cardboard_boxes', .7, 3, A); crateLights = Array.from({length: 30}, () => ({x: A.in[0] + 1.5 + rnd() * (A.in[1] - A.in[0] - 3), z: A.in[2] + 5 + rnd() * (A.in[3] - A.in[2] - 6.5)}));
 }
 const inView = q => { const v = new THREE.Vector3(q.x, 1, q.z).project(camera); return v.z < 1 && Math.abs(v.x) < 1.2 && Math.abs(v.y) < 1.2 && Math.hypot(q.x - px, q.z - pz) < 30; };
 function shatter(k) {
@@ -451,12 +453,14 @@ function shatter(k) {
 }
 function crateTick(dt, T) {
   debris.forEach(d => { d.v.y -= 9.8 * dt; d.m.position.addScaledVector(d.v, dt); if (d.m.position.y < .09) { d.m.position.y = .09; d.v.set(0, 0, 0); } d.life -= dt; if (d.life <= 0) { scene.remove(d.m); debris.splice(debris.indexOf(d), 1); } });
-  if (!crateLights.length || dead) return;
+  const G = annexes[0];
+  if (G && !G.floor && px > G.x0 && px < G.x1 && pz > G.z0 + 6 && pz < G.z1) { G.fy = py; G.floor = 1; } // measure the floor the player is really standing on
+  if (!crateLights.length || dead || !G || !G.floor) return;
   const now = performance.now();
   crates.forEach(k => {
     if (!k.c) {
       if (k.busy || now < k.next) return; k.busy = 1;
-      CM.then(w => { k.busy = 0; if (!w) return; const l = crateLights[Math.floor(rnd() * crateLights.length)]; k.c = w.clone(); k.c.position.set(l.x, gy0() - 4.2, l.z); shade(k.c); scene.add(k.c); k.t = now;
+      CM.then(w => { k.busy = 0; if (!w) return; const l = crateLights[Math.floor(rnd() * crateLights.length)]; k.c = w.clone(); k.c.position.set(l.x, gy0(), l.z); shade(k.c); scene.add(k.c); k.t = now;
         k.act = {act: 1, c: k.c, label: () => 'Break crate', ready: () => !k.shake, go: () => { k.shake = .45; ply('woodcrate_destroy', .8); }}; acts.push(k.act); });
       return;
     }
