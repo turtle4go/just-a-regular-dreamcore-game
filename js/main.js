@@ -180,7 +180,7 @@ const prop = (id, h, n, A) => load(id).then(o => {
   const wall = (a, b, c, d) => boxes.push(new THREE.Box3(new THREE.Vector3(a, 0, b), new THREE.Vector3(c, 3, d)));
   wall(A.x0 - .5, z0, A.x0, A.z1 + .5); wall(A.x1, z0, A.x1 + .5, A.z1 + .5); wall(A.x0, A.z1, A.x1, A.z1 + .5);
   wall(A.x0, z0 - .5, DOORS[n] * C, z0); wall((DOORS[n] + 1) * C, z0 - .5, A.x1, z0);
-  { const fs = []; for (let i = 0; i < 12; i++) { const y = gy(A, dx + (i % 3 - 1), z0 + 3 + (i / 3 | 0) * 1.2, 1.2); if (y !== null && y < 1.2) fs.push(y); } fs.sort((a, b) => a - b); A.fy = fs.length ? fs[fs.length >> 1] : 0; } // real floor height inside the lot
+  { const fs = []; for (let i = 0; i < 16; i++) { const x = A.x0 + (A.x1 - A.x0) * (.2 + (i % 4) * .2), z = A.z0 + (A.z1 - A.z0) * (.25 + (i / 4 | 0) * .15), y = gy(A, x, z, 1.2); if (y !== null && y < 1.2) fs.push(y); } fs.sort((a, b) => a - b); A.fy = fs.length ? fs[fs.length >> 1] : 0; } // real floor height inside the lot
   { const rw = Math.max(3.4, bestRun.length * .5 + .4), zi = Math.max(0, ZR.findIndex(r => DOORS[n] >= r[0] && DOORS[n] < r[1])), len = 3.4, wg = new THREE.Mesh(new THREE.BoxGeometry(rw, .12, Math.hypot(len, A.fy)), mk(Z[zi].fl, rw / 3.4 * 3, 3, .9));
     wg.rotation.x = Math.atan2(-A.fy, len); wg.position.set(dx, A.fy / 2 - .06, z0 - .2 + len / 2); wg.receiveShadow = true; scene.add(wg); wg.updateMatrixWorld(true); A.meshes.push(wg); } // ramp that fills the gap, same texture as the maze floor
   annexes.push(A);
@@ -202,6 +202,10 @@ const prop = (id, h, n, A) => load(id).then(o => {
     while (g0 > L && open(g0 - .25)) g0 -= .25;
     while (g1 < Rt && open(g1 + .25)) g1 += .25;
     slab(L, g0, F + .03, F + .35); slab(g1, Rt, F + .03, F + .35);
+    const doorTop = Math.min(A.fy + 2.5, top - .15), hh = top - doorTop + .2, hm = concreteMat.clone();
+    if (hm.map) { hm.map = hm.map.clone(); hm.map.wrapS = hm.map.wrapT = THREE.RepeatWrapping; hm.map.repeat.set((g1 - g0) / 3, hh / 3); hm.map.needsUpdate = true; }
+    const header = new THREE.Mesh(new THREE.BoxGeometry(g1 - g0, hh, .32), hm);
+    header.position.set((g0 + g1) / 2, doorTop + hh / 2, F + .19); header.castShadow = header.receiveShadow = true; scene.add(header); header.updateMatrixWorld(true); A.meshes.push(header);
     A.in = [L, Rt, F, B];
   }
   for (let x = 4; x < A.x1 - A.x0 - 2; x += 8) for (let z = 4; z < A.z1 - A.z0 - 2; z += 8) if (rnd() < .5) dk.push([A.x0 + x, A.z0 + z]);
@@ -454,8 +458,7 @@ function shatter(k) {
 function crateTick(dt, T) {
   debris.forEach(d => { d.v.y -= 9.8 * dt; d.m.position.addScaledVector(d.v, dt); if (d.m.position.y < .09) { d.m.position.y = .09; d.v.set(0, 0, 0); } d.life -= dt; if (d.life <= 0) { scene.remove(d.m); debris.splice(debris.indexOf(d), 1); } });
   const G = annexes[0];
-  if (G && !G.floor && px > G.x0 && px < G.x1 && pz > G.z0 + 6 && pz < G.z1) { G.fy = py; G.floor = 1; } // measure the floor the player is really standing on
-  if (!crateLights.length || dead || !G || !G.floor) return;
+  if (!crateLights.length || dead || !G) return;
   const now = performance.now();
   crates.forEach(k => {
     if (!k.c) {
