@@ -528,6 +528,7 @@ gen.push(() => {
     const [a, b] = ZR[e], end = Math.min(b, GW - 1);
     const walls_ = Array.from({length: 40}, () => face(a, end, ox)).filter((q, i, l) => q && l.findIndex(o => o && o.x == q.x && o.z == q.z) == i);
     mount('level_three_shelves', 2, 0, walls_.slice(0, 8), 0, 0, true); mount('level_three_electrical_boxes', .9, 0, walls_.slice(8, 16), 1, 0);
+    station(a, end, ox);
     if (rnd() < .4) puddlesAt([pick(a, end)]);
     const signs = [1, 2].map(() => Array.from({length: 4}, () => face(a, end, ox)).filter(Boolean)); if (a) signs[0].push(face(a - 2, a + 1, ox));
     signs.forEach((list, k) => new THREE.TextureLoader().load(A + 'decals/hazard' + (k + 1) + '.png', t => { t.colorSpace = THREE.SRGBColorSpace; list.forEach(q => { if (!q) return; const m = new THREE.Mesh(new THREE.PlaneGeometry(k ? .9 : .6, k ? .6 : .83), new THREE.MeshStandardMaterial({map: t})); m.position.set(q.x, 1.6, q.z); m.rotation.y = q.r; scene.add(m); }); }));
@@ -548,6 +549,75 @@ function mount(name, h, mx, spots, y, flip, corn) { // flat against the wall
       if (corn && rnd() < .1) put('corn', q.x + nx * (depth + .25), q.z + nz * (depth + .25), 0);
     });
   });
+}
+const doors = [], sparks = [], zapEl = mkDiv('z-index:5;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(120,180,255,.55) 100%)');
+const iron = new THREE.MeshStandardMaterial({color: 0x34322e, roughness: .55, metalness: .7});
+function barDoor(x, z, i, j, locked) {
+  const G = new THREE.Group(), pivot = new THREE.Group(); G.position.set(x, 0, z); G.rotation.y = Math.atan2(i, j); pivot.position.x = -1.44; G.add(pivot); scene.add(G);
+  [[-1.47, 1.5, .08, 3], [1.47, 1.5, .08, 3], [0, 2.93, 3, .12]].forEach(([fx_, fy_, w, h]) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, .14), iron); m.position.set(fx_, fy_, 0); G.add(m); });
+  load('prison_bar_doors').then(o => {
+    if (!o) return;
+    const w = fit(o, 2.85); if (w.userData.size.x < w.userData.size.z) w.children[0].parent.rotation.y = Math.PI / 2;
+    const holder = new THREE.Group(); holder.add(w); holder.scale.x = 2.84 / Math.max(w.userData.size.x, w.userData.size.z, .1); holder.position.x = 1.44; pivot.add(holder); shade(holder);
+    const bar_ = new THREE.Box3(new THREE.Vector3(x - (i ? .12 : 1.5), 0, z - (j ? .12 : 1.5)), new THREE.Vector3(x + (i ? .12 : 1.5), 3, z + (j ? .12 : 1.5)));
+    boxes.push(bar_);
+    const d = {pivot, to: 0}; doors.push(d);
+    let lock;
+    if (locked) load('level_lock').then(l => { if (!l) return; lock = fit(l, .3); lock.position.set(x + i * .2, .95, z + j * .2); lock.rotation.y = G.rotation.y; scene.add(lock); });
+    const act = {act: 1, c: {position: {x, z}}, ready: () => true, unlock: locked ? 1 : 0,
+      label: () => act.unlock ? 'Unlock' : d.to ? 'Close door' : 'Open door',
+      hidden: () => act.unlock && !inv.some(q => q && q.id == 'key'),
+      go: () => {
+        if (act.unlock) { const k = inv.findIndex(q => q && q.id == 'key'); if (k < 0) return; if (--inv[k].c <= 0) inv[k] = null; act.unlock = 0; ply('door_unlocked', .8); if (lock) drops.push({m: lock, v: 0}); }
+        if (d.to && Math.abs((px - x) * i + (pz - z) * j) < .55) return; // don't close on the player
+        d.to = d.to ? 0 : -1.62; ply('randomcreak', .45);
+        const at = boxes.indexOf(bar_); if (d.to && at >= 0) boxes.splice(at, 1); else if (!d.to && at < 0) boxes.push(bar_);
+      }};
+    acts.push(act);
+  });
+}
+function station(a, end, ox) {
+  const open = (x, y) => x >= ox + a && x < ox + end && y > 0 && y < GH - 1 && g[y][x] === 0;
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]], cells = [], dead = [], halls = [];
+  for (let x = ox + a; x < ox + end; x++) for (let y = 1; y < GH - 1; y++) {
+    if (!open(x, y)) continue;
+    cells.push([x, y]);
+    const n = dirs.filter(([i, j]) => g[y + j][x + i] === 0);
+    if (n.length == 1 && x > ox + a && x < ox + end - 1) dead.push([x, y, ...n[0]]);
+    if (n.length == 2 && n[0][0] == -n[1][0] && n[0][1] == -n[1][1]) halls.push([x, y, ...n[0]]);
+  }
+  const take = l => l.splice(Math.floor(rnd() * l.length), 1)[0];
+  for (let k = 0; k < 3 && dead.length; k++) { // locked rooms: dead ends with supplies behind a locked door
+    const [x, y, i, j] = take(dead);
+    barDoor((x + .5) * C + i * 1.45, (y + .5) * C + j * 1.45, i, j, true);
+    for (let n = 0; n < 3; n++) put(['water', 'corn', 'fish', 'pills', 'medkit', 'ration', 'milk'][Math.floor(rnd() * 7)], (x + .5) * C - i * .5 + rnd() - .5, (y + .5) * C - j * .5 + rnd() - .5, 0);
+  }
+  for (let k = 0; k < 4 && halls.length; k++) { const [x, y, i, j] = take(halls); barDoor((x + .5) * C, (y + .5) * C, i, j, false); }
+  // pipes that follow the corridors, so they always connect
+  const runs = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), up = new THREE.Vector3(0, 1, 0);
+  const pipe = (x, y, z, dx, dy, dz, len, r) => runs.push({p: new THREE.Vector3(x, y, z), d: new THREE.Vector3(dx, dy, dz), s: new THREE.Vector3(r, len, r)});
+  cells.forEach(([x, y]) => {
+    const cx = (x + .5) * C, cz = (y + .5) * C;
+    [[.9, 2.8, .1], [-.9, 2.9, .055]].forEach(([o, h, r]) => {
+      if (open(x + 1, y)) pipe(cx + o + 1.5, h, cz + o, 1, 0, 0, C, r);
+      if (open(x, y + 1)) pipe(cx + o, h, cz + o + 1.5, 0, 0, 1, C, r);
+    });
+    if (rnd() < .1) pipe(cx + .9, 1.4, cz + .9, 0, 1, 0, 2.8, .1);
+  });
+  const im = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 10), iron, runs.length);
+  runs.forEach((o, k) => { q.setFromUnitVectors(up, o.d); im.setMatrixAt(k, m.compose(o.p, q, o.s)); }); scene.add(im); skin('industrial_set', im, 1, 1);
+  // wiring on the walls, some of it faulty
+  const poster = [];
+  for (let k = 0; k < 16; k++) {
+    const f = face(a, end, ox); if (!f) continue;
+    const tx = Math.cos(f.r), tz = -Math.sin(f.r), at = (t, h) => new THREE.Vector3(f.x + tx * t, h, f.z + tz * t);
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([at(-1.4, 2.5), at(-.5, 2.05), at(.3, 2.3), at(1.4, 2.45)]), 24, .025, 6), iron); scene.add(tube); skin('level_three_electrical_wiring', tube, 4, 1);
+    if (k % 4) continue;
+    const spark = new THREE.Mesh(new THREE.IcosahedronGeometry(.06, 0), new THREE.MeshBasicMaterial({color: 0xbfe4ff})); spark.material.color.multiplyScalar(3);
+    spark.position.copy(at(-.5, 2.05)); scene.add(spark); sparks.push(spark); outlets.push({x: f.x, z: f.z});
+    if (rnd() < .75) poster.push({x: f.x + tx * .9, z: f.z + tz * .9, r: f.r});
+  }
+  new THREE.TextureLoader().load(A + 'decals/hazard1.png', t => { t.colorSpace = THREE.SRGBColorSpace; poster.forEach(f => { const pl_ = new THREE.Mesh(new THREE.PlaneGeometry(.55, .76), new THREE.MeshStandardMaterial({map: t})); pl_.position.set(f.x, 1.35, f.z); pl_.rotation.y = f.r; scene.add(pl_); }); });
 }
 function lockedRoom(ox) {
   const x0 = (ox + 2) * C, x1 = x0 + 9, z0 = GH * C, cx = x0 + 4.5, door = ox + 3;
@@ -581,6 +651,10 @@ function nearGate() { return acts.find(a => a.unlock && Math.hypot(px - a.c.posi
 Object.defineProperty(IT.key, 'nouse', {get: () => !nearGate()});
 IT.key.use = () => { nearGate().go(); show(1); return false; };
 function extras(dt) {
+  doors.forEach(d => d.pivot.rotation.y += (d.to - d.pivot.rotation.y) * Math.min(1, dt * 4));
+  let zap = 0;
+  sparks.forEach(o => { o.visible = Math.random() < .3; o.scale.setScalar(.5 + Math.random() * 2); const d = Math.hypot(o.position.x - px, o.position.z - pz); if (o.visible && d < 3) zap = Math.max(zap, 1 - d / 3); });
+  zapEl.style.opacity = zap * Math.random();
   for (let i = vanish.length - 1; i >= 0; i--) { // after 10s: swell, spin, rise and shrink away
     const v = vanish[i]; v.t += dt; const k = (v.t - 10) / 1.2; if (k < 0) continue;
     v.c.rotation.y += dt * (3 + 16 * k); v.c.position.y += dt * .7;
