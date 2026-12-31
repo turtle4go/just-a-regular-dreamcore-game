@@ -34,7 +34,7 @@ for (let y = 2; y < GH - 2; y++) for (let x = 2; x < GW - 2; x++)
 const carve = (x0, y0, w, h) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (x > 0 && y > 0 && x < GW - 1 && y < GH - 1 && !inZ(x)) g[y][x] = 0; };
 for (let i = 0; i < 22; i++) carve(1 + Math.floor(rnd() * (GW - 8)), 1 + Math.floor(rnd() * (GH - 6)), 3 + Math.floor(rnd() * 3), 3 + Math.floor(rnd() * 2));
 carve(PR.x0, PR.y0, PR.w, PR.h);
-if (E != 1) for (const [px, py] of [[2, 2], [6, 2], [2, 6], [6, 6], [4, 4]]) g[PR.y0 + py][PR.x0 + px] = 1;
+if (E != TH[sections].indexOf(1)) for (const [px, py] of [[2, 2], [6, 2], [2, 6], [6, 6], [4, 4]]) g[PR.y0 + py][PR.x0 + px] = 1;
 return g;
 }
 const ZR = [[0, 16], [16, 32], [32, GW]];
@@ -121,7 +121,7 @@ const nm = (() => {
   x.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(PR.w * C / 4, PR.h * C / 4); return t;
 })();
 gen.push(() => { 
-if (E == 1) return;
+if (E == TH[sections].indexOf(1)) return;
 const water = new THREE.Mesh(new THREE.PlaneGeometry(PR.w * C, PR.h * C), new THREE.MeshPhysicalMaterial({color: 0x4f6f62, roughness: .12, metalness: .1, transparent: true, opacity: .8, normalMap: nm, normalScale: new THREE.Vector2(.45, .45), clearcoat: .35, clearcoatRoughness: .15}));
 water.rotation.x = -Math.PI / 2; water.position.set((OX + PR.x0 + PR.w / 2) * C, .04, (PR.y0 + PR.h / 2) * C); scene.add(water);
 });
@@ -203,8 +203,8 @@ gen.push(() => { if (sections % 5) return; const DOORS = [DOOR];
   wall(A.x0 - .5, z0, A.x0, A.z1 + .5); wall(A.x1, z0, A.x1 + .5, A.z1 + .5); wall(A.x0, A.z1, A.x1, A.z1 + .5);
   wall(A.x0, z0 - .5, DOORS[n] * C, z0); wall((DOORS[n] + 1) * C, z0 - .5, A.x1, z0);
   { const fs = []; for (let i = 0; i < 16; i++) { const x = A.x0 + (A.x1 - A.x0) * (.2 + (i % 4) * .2), z = A.z0 + (A.z1 - A.z0) * (.25 + (i / 4 | 0) * .15), y = gy(A, x, z, 1.2); if (y !== null && y < 1.2) fs.push(y); } fs.sort((a, b) => a - b); A.fy = fs.length ? fs[fs.length >> 1] : 0; }
-  { const rw = Math.max(3.4, bestRun.length * .5 + .4), zi = Math.max(0, ZR.findIndex(r => DOORS[n] >= r[0] && DOORS[n] < r[1])), len = 3.4, wg = new THREE.Mesh(new THREE.BoxGeometry(rw, .12, Math.hypot(len, A.fy)), mk(Z[zi].fl, rw / 3.4 * 3, 3, .9));
-    wg.rotation.x = Math.atan2(-A.fy, len); wg.position.set(dx, A.fy / 2 - .06, z0 - .2 + len / 2); wg.receiveShadow = true; scene.add(wg); wg.updateMatrixWorld(true); A.meshes.push(wg); } // ramp that fills the gap, same texture as the maze floor
+  { const rw = Math.max(3.4, bestRun.length * .5 + .4), zi = Math.max(0, ZR.findIndex(r => DOORS[n] >= r[0] && DOORS[n] < r[1])), len = 3.4, wg = new THREE.Mesh(new THREE.BoxGeometry(rw, .12, Math.hypot(len, A.fy)), mk(Z[TH[Math.floor(DOORS[n] / GW)][Math.min(2, (DOORS[n] % GW) / 16 | 0)]].fl, rw / 3.4 * 3, 3, .9));
+    wg.rotation.x = Math.atan2(-A.fy, len); wg.position.set(dx, A.fy / 2 - .06, z0 - .2 + len / 2); wg.receiveShadow = true; if (inE(dx)) skin('level_three_floor_material', wg, 2, 2); scene.add(wg); wg.updateMatrixWorld(true); A.meshes.push(wg); } // ramp that fills the gap, same texture as the maze floor
   annexes.push(A);
   { // reworked walls: one concrete panel each for left, right, back, and the entrance wall around the opening
     const cx = (A.x0 + A.x1) / 2, cz = (A.z0 + A.z1) / 2, eye = A.fy + 1.4;
@@ -254,17 +254,17 @@ const scatter = (p, h, n, a, b, mx, room, at, ox = OX) => load(p).then(o => {
     if (/abandoned|mushroom/.test(p) && inE(cx)) { if (tr++ < 60) k--; continue; }
     c.position.set(cx + (rnd() - .5) * 1.6, 0, cz + (rnd() - .5) * 1.6); c.rotation.y = rnd() * 6.28; c.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(c).expandByScalar(.3);
     if ((boxes.some(b => b.intersectsBox(bb)) || pts.some(q => q[0] > bb.min.x && q[0] < bb.max.x && q[1] > bb.min.z && q[1] < bb.max.z)) && tr++ < 40) { k--; continue; }
-    scene.add(c); boxes.push(bb); (P[p + ox] = P[p + ox] || []).push([c.position.x, c.position.z]); anchor(p, c.position.x, c.position.z);
+    scene.add(c); boxes.push(bb); (P[p + ox] = P[p + ox] || []).push([c.position.x, c.position.z]); anchor(p, c.position.x, c.position.z, c);
   }
 });
 gen.push(() => { const ox = OX;
-scatter('trashcan', .75, 6, 1, GW - 1); scatter('chair', .95, 10, ...rng(2)); scatter('oldtv', .55, 6, 1, GW - 1);
+scatter('trashcan', .75, 6, 1, GW - 1); scatter('chair', .95, 10, ...rng(2)); 
 scatter('armchair', .95, 6, 1, GW - 1); const of_ = rng(2); scatter('office_desk', .8, 7, ...of_).then(() => scatter('rusty_filing_cabinet', 1.4, 5, ...of_, 0, 0, P['office_desk' + ox], ox));
 scatter('shopping_cart', 1, 5, 1, GW - 1); scatter('cardboard_boxes', .7, 4, 1, GW - 1); scatter('destroyed_car_single', 1.5, 1, 1, GW - 1, 3.6, 1); scatter('floor_lamp', 1.6, 6, 1, GW - 1); scatter('simple_studio_light', 1.5, 3, 1, GW - 1);
 scatter('simple_bunk_bed', 1.8, 3, ...rng(0), 0, 1); scatter('stop-sign', 2.1, 3, 1, GW - 1);
 scatter('abandoned_childrens_carousel', 2.3, 1, 1, GW - 1, 2.6, 1); scatter('abandoned_childrens_slide', 1.6, 2, 1, GW - 1, 2.4, 1); scatter('giant_mushroom', 2.2, 4, 1, GW - 1, 2.4, 1);
 scatter('cardboard_boxes', .7, 8, ...rng(0)); scatter('cardboard_boxes', .7, 3, 16, GW - 1); scatter('teddy_bear', .5, 3, 1, GW - 1);
-scatter('vending_machine', 1.9, 2, ...rng(2)); scatter('speed_limit_sign', 2.1, 3, 1, GW - 1); puddlesAt(Array.from({length: 6}, () => pick(...rng(1))));
+scatter('vending_machine', 1.9, 2, ...rng(2)); scatter('speed_limit_sign', 2.1, 3, 1, GW - 1); puddlesAt(Array.from({length: 6}, () => pick(...rng(1))).filter(q => !inE(q[0])));
 });
 
 const grass = [];
@@ -400,18 +400,19 @@ const pts = [];
 const vanish = [];
 const put = (id, x, z, y, fall) => (pts.push([x, z]), getM(id)).then(w => { if (!w) return; const c = w.clone(); c.scale.setScalar(IT[id].s / 1.6); c.position.set(x, y || 0, z); c.rotation.y = rnd() * 6.28; scene.add(c); world.push({id, c, vy: fall ? 0 : undefined}); if (IT[id].nopick) vanish.push({c, t: 0, s: c.scale.x}); });
 const cnt = {}, radioPick = Math.floor(rnd() * 7), LS = 1 + Math.floor(rnd() * 2);
-let letterDone = 0;
-const anchor = (p, x, z) => {
+let letterDone = 0, radioDone = 0; const RS = 1 + Math.floor(rnd() * 2);
+const anchor = (p, x, z, obj) => {
   const sec = Math.floor(x / SW), lx = x - sec * SW, k = cnt[p + sec] = (cnt[p + sec] || 0) + 1;
   if (p == 'shopping_cart' && rnd() < .25) put('ration', x + 1.1, z, 0);
-  if (p == 'office_desk' && sec == 0 && k - 1 == radioPick) put('radio', x, z, .8);
-  if (p == 'rusty_filing_cabinet' && sec == LS && !letterDone) { letterDone = 1; put('letter', x + .5, z, 0); }
+  if (p == 'office_desk' && sec == RS && !radioDone) { radioDone = 1; put('radio', x, z, .8); }
+  else if (p == 'office_desk' && rnd() < .35) load('oldtv').then(o => { if (!o) return; const w = fit(o, .45); shade(w); w.position.set(x, .8, z); w.rotation.y = rnd() * 6.28; scene.add(w); }); // TVs only on desks
+  if (p == 'rusty_filing_cabinet' && sec == 0 && !letterDone) { letterDone = 1; put('letter', x + .5, z, 0); }
   if (p == 'giant_mushroom' && rnd() < .4 * (kindAt(x) == 1 ? 1 / 3 : 1)) put('pain', x + 1.2, z, 0);
   if (p.startsWith('abandoned') && rnd() < .125) put('pills', x + 1, z, 0);
   if (p == 'vending_machine') acts.push(mkVend(x, z));
   if (p == 'destroyed_car_single' && rnd() < .5) put('medkit', x + 2.4, z, 0);
   if (p == 'cardboard_boxes' && rnd() < .125) put('fish', x + .8, z, 0);
-  if ((p == 'simple_bunk_bed' || p == 'armchair') && kindAt(x) == 0 && rnd() < .125) put('water', x, z, p == 'armchair' ? .5 : .9);
+  if ((p == 'simple_bunk_bed' || p == 'armchair') && kindAt(x) == 0 && rnd() < .125) { const h = new THREE.Raycaster(new THREE.Vector3(x, 1.2, z), new THREE.Vector3(0, -1, 0)).intersectObject(obj, true)[0]; put('water', x, z, h ? h.point.y : .6); }
 };
 const WT = {medkit: 1 / 6, pain: .25, water: 1, ration: 1 / 3, pills: 1 / 4, vhs: 1 / 2, key: .1};
 const wt = (i, x) => WT[i] * (i == 'pain' && kindAt(x) == 1 ? 1 / 3 : 1) * (i == 'key' && inE(x) ? 1.5 : 1);
@@ -497,7 +498,7 @@ function shatter(k) {
   const q = k.c.position.clone(); scene.remove(k.c); acts.splice(acts.indexOf(k.act), 1); k.c = null; k.shake = 0; k.next = performance.now() + 300000;
   for (let i = 0; i < 9; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(.2, .08, .35), new THREE.MeshStandardMaterial({color: 0x7a5a32, roughness: 1})); m.position.set(q.x, .5, q.z); m.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3); scene.add(m); debris.push({m, v: new THREE.Vector3((Math.random() - .5) * 3, 2 + Math.random() * 2, (Math.random() - .5) * 3), life: 2}); }
   for (let n = 2 + (rnd() < .5); n > 0; n--) { const r = rnd() * 100, ox = q.x + rnd() * 2 - 1, oz = q.z + rnd() * 2 - 1;
-  put(q.x >= 4 * SW * C && r > 75 ? 'squirt' : r < 5 ? 'pills' : r < 35 ? 'engine' : r < 60 ? 'toybox' : r < 75 ? 'fish' : r < 90 ? 'milk' : 'water', ox, oz, q.y + .6, 1); }
+  put(q.x >= 4 * SW && r > 75 ? 'squirt' : r < 5 ? 'pills' : r < 35 ? 'engine' : r < 60 ? 'toybox' : r < 75 ? 'fish' : r < 90 ? 'milk' : 'water', ox, oz, q.y + .6, 1); }
 }
 function crateTick(dt, T) {
   debris.forEach(d => { d.v.y -= 9.8 * dt; d.m.position.addScaledVector(d.v, dt); if (d.m.position.y < .09) { d.m.position.y = .09; d.v.set(0, 0, 0); } d.life -= dt; if (d.life <= 0) { scene.remove(d.m); debris.splice(debris.indexOf(d), 1); } });
@@ -563,7 +564,7 @@ function barDoor(x, z, i, j, locked) {
     boxes.push(bar_);
     const d = {pivot, to: 0}; doors.push(d);
     let lock;
-    if (locked) load('level_lock').then(l => { if (!l) return; lock = fit(l, .3); lock.position.set(x + i * .2, .95, z + j * .2); lock.rotation.y = G.rotation.y; scene.add(lock); });
+    if (locked) load('level_lock').then(l => { if (!l) return; lock = fit(l, .3); lock.position.set(x + i * .2, .95, z + j * .2); lock.rotation.y = G.rotation.y + lockTurn(lock); scene.add(lock); });
     const act = {act: 1, c: {position: {x, z}}, ready: () => true, unlock: locked ? 1 : 0,
       label: () => act.unlock ? 'Unlock' : d.to ? 'Close door' : 'Open door',
       hidden: () => act.unlock && !inv.some(q => q && q.id == 'key'),
@@ -619,10 +620,11 @@ function station(a, end, ox) {
   }
   new THREE.TextureLoader().load(A + 'decals/hazard1.png', t => { t.colorSpace = THREE.SRGBColorSpace; poster.forEach(f => { const pl_ = new THREE.Mesh(new THREE.PlaneGeometry(.55, .76), new THREE.MeshStandardMaterial({map: t})); pl_.position.set(f.x, 1.35, f.z); pl_.rotation.y = f.r; scene.add(pl_); }); });
 }
+const lockTurn = w => w.userData.size.x < w.userData.size.z ? Math.PI / 2 : Math.PI;
 function lockedRoom(ox) {
   const x0 = (ox + 2) * C, x1 = x0 + 9, z0 = GH * C, cx = x0 + 4.5, door = ox + 3;
   g[GH - 1][door] = 0;
-  const th = Z[TH[sections][0]], box = (w, h, d, x, y, z, k = th.wall) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mk(k, 3, 1, .9)); m.position.set(x, y, z); scene.add(m); return m; };
+  const th = Z[TH[sections][0]], box = (w, h, d, x, y, z, k = th.wall) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mk(k, 3, 1, .9)); m.position.set(x, y, z); scene.add(m); if (E == 0 && k != th.ce) skin(k == th.fl && h < 1 ? 'level_three_floor_material' : 'level_three_walls_material', m, 3, 1); return m; };
   [box(.3, H, 9, x0, H / 2, z0 + 4.5), box(.3, H, 9, x1, H / 2, z0 + 4.5), box(9, H, .3, cx, H / 2, z0 + 9)].forEach(m => boxes.push(new THREE.Box3().setFromObject(m)));
   box(9, .1, 9, cx, -.05, z0 + 4.5, th.fl); box(9, .1, 9, cx, H + .05, z0 + 4.5, th.ce);
   const lamp = new THREE.Vector3(cx, H - .1, z0 + 4.5); fx.push(lamp); mkPan([lamp], still);
@@ -631,7 +633,7 @@ function lockedRoom(ox) {
   const bar_ = new THREE.Box3(new THREE.Vector3(door * C, 0, z0 - 2), new THREE.Vector3(door * C + C, H, z0 - 1.7)); boxes.push(bar_);
   let chain, lock;
   load('post_and_chains_lock').then(o => { if (!o) return; chain = fit(o, 0, 3); if (chain.userData.size.z > chain.userData.size.x) chain.rotation.y = Math.PI / 2; chain.position.set(cx, 0, z0 - 1.85); scene.add(chain); });
-  load('level_lock').then(o => { if (!o) return; lock = fit(o, .35); lock.position.set(cx, .55, z0 - 2.05); scene.add(lock); });
+  load('level_lock').then(o => { if (!o) return; lock = fit(o, .35); lock.position.set(cx, .55, z0 - 2.05); lock.rotation.y = lockTurn(lock); scene.add(lock); });
   const keyAt = () => inv.findIndex(x => x && x.id == 'key');
   const act = {act: 1, unlock: 1, c: {position: {x: cx, z: z0 - 2}}, label: () => 'Unlock', ready: () => true, hidden: () => keyAt() < 0, go: () => {
     const i = keyAt(); if (--inv[i].c <= 0) inv[i] = null;
@@ -642,8 +644,9 @@ function lockedRoom(ox) {
   }};
   acts.push(act);
 }
-let regen = 0, regenT = 0, beat = 0, scream = 20;
-const secEl = document.createElement('p'); secEl.className = 'l'; secEl.style.cssText = '--i:1.5;font-size:13px;margin:-20px 0 22px;letter-spacing:.2em'; pauseEl.querySelector('h1').after(secEl);
+let shock = 0, regen = 0, regenT = 0, beat = 0, scream = 20;
+const tidy = document.createElement('style'); tidy.textContent = '#pimg{height:72px;margin-bottom:14px}#pause h1{font-size:34px;margin:0 0 6px}#pause p{display:flex;align-items:center;margin:0 0 7px;font-size:14px}#pause b{box-sizing:border-box;min-width:84px;margin-right:16px;padding:4px 10px;border:1px solid rgba(236,230,180,.3);border-radius:4px;opacity:.8;font-size:12px;text-align:center}'; document.head.appendChild(tidy);
+const secEl = document.createElement('p'); secEl.className = 'l'; secEl.style.cssText = '--i:1.5;font-size:13px;margin:0 0 20px;letter-spacing:.2em;opacity:.6'; pauseEl.querySelector('h1').after(secEl);
 ['open_backpack', 'door_unlocked', 'key_picked_up', 'single_heartbeat_whenlow', 'level_three_random_sound_scream'].forEach(n => sound(n, 0, .6));
 sound('level_three_ambience_electricity', 1, 0); sound('electricity_when_near_outlet', 1, 0);
 const hs = document.createElement('style'); hs.textContent = '.slot.h7{margin-left:28px}.slot[data-h]:before{content:attr(data-h) " hand";position:absolute;top:-16px;left:0;width:100%;text-align:center;font-size:10px;opacity:.6}'; document.head.appendChild(hs);
@@ -651,6 +654,7 @@ function nearGate() { return acts.find(a => a.unlock && Math.hypot(px - a.c.posi
 Object.defineProperty(IT.key, 'nouse', {get: () => !nearGate()});
 IT.key.use = () => { nearGate().go(); show(1); return false; };
 function extras(dt) {
+  if (!dead && sparks.some(o => Math.hypot(o.position.x - px, o.position.z - pz) < .9)) { shock += dt; if (shock >= 1) { shock = 0; hurt(2); } } else shock = .9; // 2 damage a second
   doors.forEach(d => d.pivot.rotation.y += (d.to - d.pivot.rotation.y) * Math.min(1, dt * 4));
   let zap = 0;
   sparks.forEach(o => { o.visible = Math.random() < .3; o.scale.setScalar(.5 + Math.random() * 2); const d = Math.hypot(o.position.x - px, o.position.z - pz); if (o.visible && d < 3) zap = Math.max(zap, 1 - d / 3); });
@@ -686,7 +690,7 @@ genSection();
 const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
 (function tick() {
   requestAnimationFrame(tick);
-  secEl.textContent = 'section ' + (Math.floor(px / (SW * C)) + 1);
+  secEl.textContent = 'section ' + (Math.floor(px / (SW)) + 1);
   if (played && !locked && !bpOpen && !dead) { clk.getDelta(); return; }
   const dt = Math.min(clk.getDelta(), .05), T = clk.elapsedTime, k9 = 1 - Math.exp(-dt * 9);
   if (px > (sections * GW - 18) * C) genSection(); // load the next section before you reach it
@@ -738,7 +742,7 @@ const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
 
   const onPud = pud.some(q => Math.hypot(px - q[0], pz - q[1]) < .9), inG = annexes.some(q => px > q.x0 && px < q.x1 && pz > q.z0), lx = px % SW;
   if (onPud && spr && lockT <= 0 && !dead) { slipT = 1; lockT = 8; stam = 0; tired = 1; }
-  const water_ = onPud || kindAt(px) == 1 && lx % (16 * C) > 2 * C && lx % (16 * C) < 11 * C && !inE(px) && pz > PR.y0 * C && pz < (PR.y0 + PR.h) * C;
+  const water_ = onPud || !inE(px) && kindAt(px) == 1 && lx % (16 * C) > 2 * C && lx % (16 * C) < 11 * C && !inE(px) && pz > PR.y0 * C && pz < (PR.y0 + PR.h) * C;
   const gr = !water_ && grass.some(p => Math.hypot(px - p[0], pz - p[1]) < 1.8);
   const want = {parkinggarage_ambience_main: inG ? 2 : 0, parkinggarage_ambience_secondary: inG ? .35 : 0, light_ambience: inG ? .05 : kindAt(px) == 0 ? 1.6 : .3, walking_grass: gr && !spr ? .8 * ma : 0, walking_ground: !water_ && !spr && !gr ? .8 * ma : 0, sprinting: !water_ && spr ? .9 : 0, walking_onwater: water_ ? (spr ? 1 : .8) * ma : 0, breathing: spr ? .8 : stam < .35 ? .45 : 0, rain_ambience: water_ ? .35 : .18};
   for (const n in want) if (snd[n]) snd[n].s.setVolume(lerp(snd[n].s.getVolume(), want[n], 1 - Math.exp(-dt * 5)));
