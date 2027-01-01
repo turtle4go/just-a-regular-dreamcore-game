@@ -6,6 +6,7 @@ import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
 import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {computeBoundsTree, acceleratedRaycast} from 'three-mesh-bvh';
+import {planSnack, buildSnack, snackTick, inBar} from './snackrooms.js';
 THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree; THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 const C = 3, H = 3, GW = 47, GH = 19, A = 'assets/';
@@ -356,7 +357,7 @@ const deadEl = mkDiv('z-index:100;opacity:0;background:#000;transition:opacity 2
 deadEl.innerHTML = '<div style="position:absolute;inset:-4px;background:repeating-linear-gradient(0deg,rgba(255,255,255,.07) 0 1px,transparent 1px 3px);animation:vhs .25s steps(2) infinite"></div><div id="dtxt" style="position:relative;color:#d9d2a0;font:44px \'Special Elite\',\'Courier New\',monospace;letter-spacing:.12em;text-align:center;opacity:0;transition:opacity 1.2s;text-shadow:2px 0 rgba(255,0,0,.5),-2px 0 rgba(0,200,255,.4)"></div>';
 const whiteEl = mkDiv('z-index:101;opacity:0;background:#fff;transition:opacity 6s ease-in');
 const sty = document.createElement('style'); sty.textContent = "@import url('https://fonts.googleapis.com/css2?family=Special+Elite&display=swap');@keyframes vhs{to{transform:translateY(3px)}}"; document.head.appendChild(sty);
-function hurt(n) { if (dead) return; hp = Math.max(0, hp - n); dmg = 1; once('ow_damage'); if (hp <= 0) die(); }
+function hurt(n) { if (dead || armor > 0) return; hp = Math.max(0, hp - n); dmg = 1; once('ow_damage'); if (hp <= 0) die(); }
 function heal(n) { if (dead) return; hp = Math.min(100, hp + n); hl = 1; }
 function die() {
   if (dead) return; dead = 1; deadAt = performance.now(); for (const k in keys) keys[k] = 0;
@@ -649,11 +650,14 @@ const tidy = document.createElement('style'); tidy.textContent = '#pimg{height:7
 const secEl = document.createElement('p'); secEl.className = 'l'; secEl.style.cssText = '--i:1.5;font-size:13px;margin:0 0 20px;letter-spacing:.2em;opacity:.6'; pauseEl.querySelector('h1').after(secEl);
 ['open_backpack', 'door_unlocked', 'key_picked_up', 'single_heartbeat_whenlow', 'level_three_random_sound_scream'].forEach(n => sound(n, 0, .6));
 sound('level_three_ambience_electricity', 1, 0); sound('electricity_when_near_outlet', 1, 0);
-const hs = document.createElement('style'); hs.textContent = '.slot.h7{margin-left:28px}.slot[data-h]:before{content:attr(data-h) " hand";position:absolute;top:-16px;left:0;width:100%;text-align:center;font-size:10px;opacity:.6}'; document.head.appendChild(hs);
+const hs = document.createElement('style'); hs.textContent = '.slot.h8{order:1;margin-left:28px}.slot.h7{order:2}.slot[data-h]:before{content:attr(data-h) " hand";position:absolute;top:-16px;left:0;width:100%;text-align:center;font-size:10px;opacity:.6}'; document.head.appendChild(hs);
 function nearGate() { return acts.find(a => a.unlock && Math.hypot(px - a.c.position.x, pz - a.c.position.z) < 2); }
 Object.defineProperty(IT.key, 'nouse', {get: () => !nearGate()});
 IT.key.use = () => { nearGate().go(); show(1); return false; };
 function extras(dt) {
+  snackTick(dt, px, pz, snd, once);
+  armor -= dt; if (feed > 0) { feed -= dt; hunger = up(hunger + 10 * dt); }
+  hpEl.querySelector('.f').style.background = armor > 0 ? 'rgba(255,200,60,.95)' : '';
   if (!dead && sparks.some(o => Math.hypot(o.position.x - px, o.position.z - pz) < .9)) { shock += dt; if (shock >= 1) { shock = 0; hurt(2); } } else shock = .9; // 2 damage a second
   doors.forEach(d => d.pivot.rotation.y += (d.to - d.pivot.rotation.y) * Math.min(1, dt * 4));
   let zap = 0;
@@ -676,16 +680,20 @@ function extras(dt) {
 bar.style.transition = 'background-color 1.2s,width .1s';
 function genSection() { // backrooms -> poolrooms -> offices, then again with a new layout
   const base_ = sections * GW; OX = base_; const T = [0, 1, 2].sort(() => rnd() - .5); if (!sections) { T.splice(T.indexOf(0), 1); T.unshift(0); } TH.push(T); PR.x0 = 2 + T.indexOf(1) * 16;
-  E = sections >= 2 && rnd() < .25 ? Math.floor(rnd() * 3) : -1; const L = makeGrid();
+  E = sections >= 2 && rnd() < .35 ? Math.floor(rnd() * 3) : -1; const L = makeGrid();
   for (let y = 2; y < GH - 2; y++) for (let x = 2; x < GW - 2; x++) // pillars in the middle of some open areas
     if ((x > 4 || y > 4) && [-1, 0, 1].every(i => [-1, 0, 1].every(j => !L[y + j][x + i])) && rnd() < .22) L[y][x] = 1;
   gates.splice(0).forEach(m => scene.remove(m)); // open the way from the previous section
   if (sections) for (const r of GATES) { L[r][0] = 0; g[r][base_ - 1] = 0; }
   DOOR = base_ + 1 + 2 * (3 + Math.floor(rnd() * 18)); if (sections % 5 == 0) L[GH - 1][DOOR - base_] = 0;
   if (sections >= 4 && sections % 4 == 0 && sections % 5) L[GH - 1][3] = 0; // open the supply room doorway before walls are built
+  const snack = planSnack(L, rnd);
   for (let y = 0; y < GH; y++) g[y].push(...L[y]);
-  gen.forEach(f => { OX = base_; f(); }); sections++;
+  gen.forEach(f => { OX = base_; f(); }); if (snack) buildSnack(ctx, base_, snack); sections++;
 }
+let armor = 0, feed = 0;
+IT.chips = {n: 'Chips', m: 'chips', s: .3, d: "They're just plain potato chips. What more could you need to know.", use: () => { ply('loud_crunch_eating', .8); goldT = 5; armor = 5; feed = 2 + Math.random() * 2; }};
+const ctx = {THREE, C, rnd, scene, boxes, acts, fx, load, fit, shade, put, mk, skin, sound, ply, mkPan, still};
 genSection();
 const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
 (function tick() {
@@ -730,7 +738,7 @@ const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
   if (snd.radio_static) snd.radio_static.s.setVolume(lerp(snd.radio_static.s.getVolume(), rd < 7 ? .5 * (1 - rd / 7) : 0, 1 - Math.exp(-dt * 4)));
   if (bpOpen) { if (!drag) vr.rotation.y += dt * .6; r2.render(scene2, cam2); const it = inv[sel], cdl = Math.ceil((cdUntil - performance.now()) / 1000); useB.textContent = it && cdl > 0 && !IT[it.id].free ? `Use (${cdl}s)` : 'Use'; }
   if (!dead) {
-    hungerT += dt * (mv ? (spr ? .5 : .25) : 0); if (hungerT >= 1) { hungerT -= 1; hunger = Math.max(0, hunger - 1); }
+    hungerT += dt * (mv ? (spr ? .5 : .25) : 0) / (inBar(px, pz) ? 1.2 : 1); if (hungerT >= 1) { hungerT -= 1; hunger = Math.max(0, hunger - 1); }
     if (hunger <= 0) { starveT += dt; if (starveT >= 5) { starveT = 0; hurt(10); } } else starveT = 0;
     growlT += dt; if (hunger < 25 && growlT > 20) { growlT = 0; once('stomachgrowling'); }
   } else if (performance.now() - deadAt < 5000 && snd.ear_ringing_death) snd.ear_ringing_death.s.setVolume((performance.now() - deadAt) / 5000);
@@ -747,7 +755,7 @@ const clk = new THREE.Clock(), lerp = THREE.MathUtils.lerp;
   const want = {parkinggarage_ambience_main: inG ? 2 : 0, parkinggarage_ambience_secondary: inG ? .35 : 0, light_ambience: inG ? .05 : kindAt(px) == 0 ? 1.6 : .3, walking_grass: gr && !spr ? .8 * ma : 0, walking_ground: !water_ && !spr && !gr ? .8 * ma : 0, sprinting: !water_ && spr ? .9 : 0, walking_onwater: water_ ? (spr ? 1 : .8) * ma : 0, breathing: spr ? .8 : stam < .35 ? .45 : 0, rain_ambience: water_ ? .35 : .18};
   for (const n in want) if (snd[n]) snd[n].s.setVolume(lerp(snd[n].s.getVolume(), want[n], 1 - Math.exp(-dt * 5)));
 
-  const d = Math.max(0, ...dk.map(p => 1 - Math.hypot(p[0] - px, p[1] - pz) / 7));
+  const d = pz < 0 ? 0 : Math.max(0, ...dk.map(p => 1 - Math.hypot(p[0] - px, p[1] - pz) / 7));
   hemi.intensity = lerp(inG ? 1.25 : .85, inG ? .12 : .02, d); fogc.set(0x9a9868).lerp(dkc, d); scene.fog.color.copy(fogc); scene.background.copy(fogc);
   const fv = Math.random() < .07 ? Math.random() * .15 : 1; panF.material.emissiveIntensity = 2.2 * fv; if (gPan) gPan.material.emissiveIntensity = 2.2 * fv;
   nm.offset.set(T * .012, T * .008);
